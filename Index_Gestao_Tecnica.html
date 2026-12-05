@@ -1326,14 +1326,11 @@ function fotoContexto() {
   if (CTX.empresa !== 'todas') return fotoDe(CTX.empresa);
   return ASSETS_URL + 'qfood-logo.png';
 }
-/* A cor da empresa entra como acento. Vermelho, âmbar e verde continuam
-   significando urgência, atenção e concluído — identidade não vira semáforo. */
+/* A identidade é única, vermelho Q Food, decisão já tomada. A empresa aparece
+   pela foto e pelo nome. A cor não muda porque o vermelho também é o sinal de
+   urgência: com a Mercearia (verde) selecionada, "Emergenciais" ficava verde.
+   A coluna cor_primaria continua na planilha, mas o sistema não usa. */
 function aplicarAcento() {
-  const cor = CTX.empresa === 'todas' ? '#C8161F' : corDaEmpresa(CTX.empresa);
-  document.documentElement.style.setProperty('--brand', cor);
-  document.documentElement.style.setProperty('--red-q', cor);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', '#FFFFFF');
   /* O módulo antigo de demandas filtra por ML, GG ou CP. */
   F.un = LEGADO[CTX.unidade] || LEGADO_EMP[CTX.empresa] || 'todas';
 }
@@ -2438,15 +2435,19 @@ function vPreventivas() {
    CADASTROS
    ========================================================================= */
 let CAD2 = { aba: 'empresas', q: '' };
+/* novo: o texto do botão, com o gênero certo ("Novo setor", não "Nova setor").
+   Categorias de demanda moram aqui porque é nelas que se define quem recebe
+   por padrão. Sem esta aba, o responsável sugerido só mudava na planilha. */
 const CAD_DEF = {
-  empresas: { t: 'Empresas', sing: 'empresa', act: 'nova-empresa', edit: 'edit-empresa' },
-  unidades: { t: 'Unidades', sing: 'unidade', act: 'nova-unidade', edit: 'edit-unidade' },
-  setores: { t: 'Setores', sing: 'setor', act: 'novo-setor', edit: 'edit-setor' },
-  fornecedores: { t: 'Fornecedores', sing: 'fornecedor', act: 'novo-fornecedor', edit: 'edit-fornecedor' }
+  empresas: { t: 'Empresas', sing: 'empresa', novo: 'Nova empresa', act: 'nova-empresa', edit: 'edit-empresa' },
+  unidades: { t: 'Unidades', sing: 'unidade', novo: 'Nova unidade', act: 'nova-unidade', edit: 'edit-unidade' },
+  setores: { t: 'Setores', sing: 'setor', novo: 'Novo setor', act: 'novo-setor', edit: 'edit-setor' },
+  fornecedores: { t: 'Fornecedores', sing: 'fornecedor', novo: 'Novo fornecedor', act: 'novo-fornecedor', edit: 'edit-fornecedor' },
+  categorias: { t: 'Categorias de demanda', sing: 'categoria', novo: 'Nova categoria', act: 'nova-cat', edit: 'edit-cat' }
 };
 function vCadastrosNovo() {
   if (!podeCadastrar()) return '<div class="empty"><b>Sem permissão</b>Seu perfil não permite cadastrar. Fale com o Rodrigo.</div>';
-  const aba = CAD2.aba, def = CAD_DEF[aba];
+  const aba = CAD2.aba, def = CAD_DEF[aba] || CAD_DEF.empresas;
   const q = normal(CAD2.q);
   const filtra = (texto) => !q || normal(texto).includes(q);
 
@@ -2464,6 +2465,13 @@ function vCadastrosNovo() {
     linhas = DB.setores.filter(x => filtra(x.nome + ' ' + nomeUni(x.unidade_id))).map(x => ({
       id: x.setor_id, titulo: x.nome, sub: esc(nomeUni(x.unidade_id)), inativo: x.ativo === 'Não'
     }));
+  } else if (aba === 'categorias') {
+    /* sub entra no HTML como está: por isso o nome vai escapado aqui. */
+    linhas = DB.categorias.filter(c => filtra(c.nome + ' ' + (c.responsavel_padrao || ''))).sort(byNome).map(c => ({
+      id: c.id, titulo: c.nome,
+      sub: c.responsavel_padrao ? 'Vai para ' + esc(c.responsavel_padrao) : 'Sem responsável sugerido',
+      inativo: c.ativo === 'Não'
+    }));
   } else {
     linhas = DB.fornecedores.filter(x => filtra(x.nome_fantasia + ' ' + (x.especialidades || ''))).map(x => ({
       id: x.fornecedor_id, titulo: x.nome_fantasia,
@@ -2471,19 +2479,19 @@ function vCadastrosNovo() {
     }));
   }
 
-  const conta = k => k === 'empresas' ? DB.empresas.length : k === 'unidades' ? DB.unidades.length
-    : k === 'setores' ? DB.setores.length : DB.fornecedores.length;
+  /* As chaves de CAD_DEF são os mesmos nomes das listas em DB. */
+  const conta = k => (DB[k] || []).length;
 
   return `
     <h2 class="view">Cadastros</h2>
-    <p class="lead">Categorias, marcas e locais não ficam aqui: são criados na hora, dentro do formulário de ativo e de chamado.</p>
+    <p class="lead">Categorias de equipamento, marcas e locais não ficam aqui: são criados na hora, dentro do formulário de ativo e de chamado.</p>
     <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">
       ${Object.keys(CAD_DEF).map(k => `<button type="button" data-act="cad-aba" data-a="${k}" class="${aba === k ? 'on' : ''}">${CAD_DEF[k].t} <span class="conta">${conta(k)}</span></button>`).join('')}
     </div>
     <div class="fbar">
       <label class="busca">${ic('busca', 'sm')}<span class="sr">Buscar</span>
         <input type="search" id="cadBusca" placeholder="Buscar ${esc(def.sing)}" value="${esc(CAD2.q)}"></label>
-      <button type="button" class="btn sm" data-act="${def.act}">${ic('mais2', 'sm')}Nova ${esc(def.sing)}</button>
+      <button type="button" class="btn sm" data-act="${def.act}">${ic('mais2', 'sm')}${esc(def.novo)}</button>
     </div>
     ${linhas.length ? `<div class="list">${linhas.map(l => `
       <div class="row click" data-act="${def.edit}" data-id="${esc(l.id)}">
@@ -2491,7 +2499,7 @@ function vCadastrosNovo() {
         <div class="row-main"><b>${esc(l.titulo)}</b><small>${l.sub || ''}</small></div>
         ${l.inativo ? '<span class="st mute">Inativo</span>' : ''}${ic('chev')}
       </div>`).join('')}</div>`
-      : `<div class="empty"><b>Nada encontrado</b>${CAD2.q ? 'Tente outro termo.' : 'Toque em Nova ' + esc(def.sing) + ' para começar.'}</div>`}`;
+      : `<div class="empty"><b>Nada encontrado</b>${CAD2.q ? 'Tente outro termo.' : 'Toque em ' + esc(def.novo) + ' para começar.'}</div>`}`;
 }
 /* =========================================================
    DETALHE DA DEMANDA
@@ -3999,15 +4007,14 @@ function novaEmpresa(id) {
     <label class="fld req"><span>Nome</span><input type="text" name="nome" value="${esc(e ? e.nome : '')}"></label>
     <label class="fld"><span>Nome curto</span><input type="text" name="curto" value="${esc(e ? e.nome_curto : '')}"></label>
     <label class="fld"><span>CNPJ</span><input type="text" name="cnpj" value="${esc(e ? e.cnpj : '')}"></label>
-    <div class="grid2">
-      <label class="fld"><span>Cor de destaque</span><input type="text" name="cor" value="${esc(e ? e.cor_primaria : '#C8161F')}" placeholder="#C8161F"></label>
-      <label class="fld"><span>Situação</span><select name="ativo">${opts([{ v: 'Sim', t: 'Ativa' }, { v: 'Não', t: 'Inativa' }], e ? e.ativo : 'Sim')}</select></label>
-    </div>`, f => {
+    <label class="fld"><span>Situação</span><select name="ativo">${opts([{ v: 'Sim', t: 'Ativa' }, { v: 'Não', t: 'Inativa' }], e ? e.ativo : 'Sim')}</select></label>`, f => {
     if (!f.nome.value.trim()) return 'Informe o nome.';
     save('empresas', {
       empresa_id: e ? e.empresa_id : 'EMP-' + normal(f.nome.value).replace(/\s/g, '').slice(0, 4).toUpperCase(),
       nome: f.nome.value.trim(), nome_curto: f.curto.value.trim() || f.nome.value.trim(),
-      cnpj: f.cnpj.value.trim(), cor_primaria: f.cor.value.trim() || '#C8161F',
+      /* A cor não aparece mais no formulário (identidade única). Quem já tem
+         cor gravada continua com ela: o campo só não é mais usado. */
+      cnpj: f.cnpj.value.trim(), cor_primaria: e ? (e.cor_primaria || '') : '',
       ativo: f.ativo.value, observacao: e ? e.observacao : '',
       criado_por: e ? e.criado_por : USER.nome, criado_em: e ? e.criado_em : nowISO()
     }, true);
