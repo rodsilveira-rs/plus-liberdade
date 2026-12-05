@@ -1502,10 +1502,22 @@ function garantiaVigente(ativoId) {
 }
 const planos = () => DB.planos.filter(p => p.ativo !== 'Não');
 const planoById = id => DB.planos.find(p => p.plano_id === id);
+/* A data pode chegar como 2026-12-05 (gravada pelo sistema) ou 05/12/2026
+   (data de verdade gravada na planilha, que volta no formato brasileiro).
+   Sem isto, a conta de dias da segunda dava "Em NaN dias". */
+function isoDia(v) {
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  return '';
+}
 /* Quantos dias faltam. Negativo é atraso. Plano sem data entra como vencido. */
 function diasDaPreventiva(p) {
-  if (!p.proxima_execucao) return 0;
-  return daysBetween(today(), String(p.proxima_execucao).slice(0, 10));
+  const d = isoDia(p.proxima_execucao);
+  if (!d) return 0;
+  return daysBetween(today(), d);
 }
 function situacaoPreventiva(p) {
   const d = diasDaPreventiva(p);
@@ -2412,23 +2424,113 @@ function vPreventivas() {
   return `
     <h2 class="view">Preventivas</h2>
     <p class="lead">Cada plano diz o que se repete e de quanto em quanto tempo. Concluir o chamado preventivo é o que move a próxima data.</p>
+    ${podeCadastrar() ? `<div class="actions" style="margin-bottom:14px">
+      <button type="button" class="btn sm" data-act="prev-conf">${ic('escudo', 'sm')}Preventivas de conformidade</button></div>` : ''}
     ${lista.length ? `<div class="dem-grid">${lista.map(p => {
       const s = situacaoPreventiva(p);
       const a = p.ativo_id ? ativoById(p.ativo_id) : null;
       return `<article class="dem">
-        <div class="dem-top"><span class="st ${s.c}">${ic(s.i)}${esc(s.t)}</span><span class="grow"></span>
+        <div class="dem-top"><span class="st ${s.c}">${ic(s.i)}${esc(s.t)}</span>
+          ${p.conformidade === 'Sim' ? `<span class="st roxo" title="Obrigação legal ou sanitária: a conclusão exige certificado ou laudo">${ic('escudo')}Conformidade</span>` : ''}
+          <span class="grow"></span>
           <span class="dem-num">a cada ${plural(Number(p.periodicidade_dias) || 0, 'dia')}</span></div>
         <div class="dem-tit">${esc(p.nome)}</div>
         ${a ? `<div class="dem-l">${ic('caixa')}<span>${esc(a.nome)}</span></div>` : ''}
         <div class="dem-l">${ic('loja')}<span>${p.unidade_id ? esc(nomeUni(p.unidade_id)) : 'Todas as unidades'}${p.local ? ', ' + esc(p.local) : ''}</span></div>
+        ${p.responsavel ? `<div class="dem-l">${ic('pessoa')}<span>${esc(p.responsavel)}</span></div>` : ''}
         <div class="dem-duo">
           <div class="dem-l">${ic('relogio')}<span>Última: ${p.ultima_execucao ? fmtD(p.ultima_execucao) : 'nunca'}</span></div>
           <div class="dem-l">${ic('cal')}<span>${p.proxima_execucao ? fmtD(p.proxima_execucao) : 'hoje'}</span></div>
         </div>
         ${p.instrucoes ? `<div class="dem-l fraco">${ic('lista', 'sm')}<span>${esc(p.instrucoes)}</span></div>` : ''}
+        ${p.certificado_url ? `<div class="dem-l fraco">${ic('doc', 'sm')}<span><a href="${esc(p.certificado_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Último certificado</a></span></div>` : ''}
         <div class="dem-acoes"><button type="button" class="btn sm" data-act="prev-abrir" data-id="${esc(p.plano_id)}">${ic('mais2')}Abrir chamado</button></div>
       </article>`;
     }).join('')}</div>` : '<div class="empty"><b>Nenhum plano preventivo</b>Cadastre os planos PREVENTIVOS.</div>'}`;
+}
+
+/* =========================================================================
+   PREVENTIVAS DE CONFORMIDADE
+   As cinco obrigações que toda casa tem. Um toque cria as que faltam na
+   unidade: só se pede a data da última execução e o responsável. A
+   periodicidade vem sugerida e pode ser ajustada ali mesmo.
+   Plano sem data de última execução nasce sem próxima data: na tela ele
+   aparece vencendo hoje, para entrar na fila; no Checkpoint, como sem data.
+   ========================================================================= */
+const MODELOS_CONF = [
+  { k: 'dedetizacao', nome: 'Dedetização e controle de pragas', natureza: 'Serviço', esp: 'Controle de pragas', per: 90, tol: 15,
+    inst: 'Serviço por empresa licenciada. Anexar o certificado de execução, com os produtos usados e a validade.' },
+  { k: 'caixa_dagua', nome: "Limpeza da caixa d'água", natureza: 'Serviço', esp: 'Hidráulica', per: 180, tol: 15,
+    inst: 'Limpeza e desinfecção por empresa habilitada. Anexar o certificado ou laudo.' },
+  { k: 'coifa', nome: 'Limpeza e laudo da coifa e exaustão', natureza: 'Equipamento', esp: 'Exaustão', per: 90, tol: 7,
+    inst: 'Limpeza de coifa, filtros e dutos, com fotos antes e depois. Anexar o laudo ou certificado.' },
+  { k: 'pmoc', nome: 'PMOC do ar-condicionado', natureza: 'Equipamento', esp: 'Climatização', per: 30, tol: 7,
+    inst: 'Manutenção conforme o PMOC, com o registro assinado pelo responsável técnico.' },
+  { k: 'extintores', nome: 'Recarga e inspeção dos extintores', natureza: 'Segurança', esp: 'Prevenção de incêndio', per: 365, tol: 30,
+    inst: 'Conferir carga, lacre e validade de cada extintor. Anexar o certificado da recarga.' }
+];
+/* Já existe na unidade: mesmo modelo, ou plano antigo com o mesmo nome. */
+const confExistente = (uni, m) => planos().find(p => p.unidade_id === uni && (p.modelo === m.k || normal(p.nome) === normal(m.nome)));
+function abrirConformidade() {
+  if (!podeCadastrar()) { toast('Seu perfil não permite cadastrar.', true); return; }
+  if (faltamCadastros()) { avisarSemCadastros(); return; }
+  const unis = DB.unidades.filter(u => u.ativo !== 'Não').slice().sort(byNome);
+  openModal('Preventivas de conformidade', `<form id="fConf" class="stack" novalidate>
+    <p class="hint" style="margin:0">Cria de uma vez as obrigações da unidade. Ao concluir cada uma, o certificado ou laudo é obrigatório.</p>
+    <label class="fld req"><span>Unidade</span><select name="unidade"><option value="">Escolha</option>${opts(unis.map(u => ({ v: u.unidade_id, t: u.nome })), CTX.unidade !== 'todas' ? CTX.unidade : '')}</select></label>
+    <label class="fld req"><span>Responsável pela renovação</span><select name="resp"><option value="">Escolha</option>${opts(nomesResponsaveis(), '')}</select></label>
+    <div id="confModelos"></div>
+    <div class="err-msg" id="confErr"></div>
+  </form>`, (body, foot) => {
+    const f = $('#fConf', body).elements, err = $('#confErr', body);
+    const campo = n => f.namedItem(n);
+    const desenhar = () => {
+      const uni = f.unidade.value;
+      $('#confModelos', body).innerHTML = !uni ? '<div class="empty">Escolha a unidade.</div>' : MODELOS_CONF.map(m => {
+        const ja = confExistente(uni, m);
+        return `<div class="det-box" style="margin:0 0 8px">
+          <label style="display:flex;gap:10px;align-items:center;font-weight:600">
+            <input type="checkbox" name="m_${m.k}" ${ja ? 'disabled' : 'checked'} style="width:19px;height:19px;accent-color:var(--red)">${esc(m.nome)}</label>
+          ${ja ? `<p class="hint" style="margin:6px 0 0">Já cadastrada nesta unidade${ja.proxima_execucao ? ', próxima em ' + esc(fmtD(ja.proxima_execucao)) : ''}.</p>` : `
+          <div class="grid2" style="margin-top:8px">
+            <label class="fld"><span>Última execução</span><input type="date" name="d_${m.k}" max="${today()}">
+              <span class="hint">Em branco se não souber.</span></label>
+            <label class="fld"><span>A cada (dias)</span><input type="number" name="p_${m.k}" min="1" value="${m.per}"></label>
+          </div>`}
+        </div>`;
+      }).join('');
+    };
+    f.unidade.addEventListener('change', desenhar);
+    desenhar();
+    $('[data-f-acao=ok]', foot).addEventListener('click', () => {
+      const uni = f.unidade.value, resp = f.resp.value;
+      if (!uni) { err.textContent = 'Escolha a unidade.'; return; }
+      if (!resp) { err.textContent = 'Escolha quem cuida da renovação.'; return; }
+      const escolhidos = MODELOS_CONF.filter(m => !confExistente(uni, m) && campo('m_' + m.k) && campo('m_' + m.k).checked);
+      if (!escolhidos.length) { err.textContent = 'Marque pelo menos uma preventiva.'; return; }
+      for (const m of escolhidos) {
+        const d = campo('d_' + m.k).value;
+        if (d && d > today()) { err.textContent = `${m.nome}: a última execução não pode ser no futuro.`; return; }
+        if (!(Number(campo('p_' + m.k).value) > 0)) { err.textContent = `${m.nome}: informe de quantos em quantos dias.`; return; }
+      }
+      const u = uniById(uni) || {};
+      escolhidos.forEach(m => {
+        const ult = campo('d_' + m.k).value;
+        const per = Number(campo('p_' + m.k).value);
+        save('planos', {
+          plano_id: uid('pla'), ativo_id: '', empresa_id: u.empresa_id || '', unidade_id: uni, setor_id: '', local: '',
+          nome: m.nome, natureza: m.natureza, especialidade: m.esp,
+          periodicidade_dias: String(per), tolerancia_dias: String(m.tol), instrucoes: m.inst,
+          responsavel: resp, fornecedor_id: '', ultima_execucao: ult,
+          proxima_execucao: ult ? addDays(ult, per) : '', ultimo_chamado_id: '',
+          prioridade: 'Alta', ativo: 'Sim', observacao: '', criado_por: USER.nome, criado_em: nowISO(),
+          conformidade: 'Sim', modelo: m.k, certificado_url: ''
+        }, true);
+      });
+      closeModal();
+      toast(`${plural(escolhidos.length, 'preventiva cadastrada', 'preventivas cadastradas')} em ${nomeUni(uni)}`);
+    });
+  }, { foot: '<button type="button" class="btn block" data-f-acao="ok">Cadastrar</button>' });
 }
 
 /* =========================================================================
@@ -2673,7 +2775,7 @@ const campoFoto = () =>
 const ARQ_MAX_MB = 10;
 const campoArquivo = (nome, rotulo, dica, o) => {
   o = o || {};
-  return `<div class="fld"><span>${rotulo}</span><input type="file" accept="${o.foto ? 'image/*' : 'application/pdf,image/*'}" ${o.multi ? 'multiple' : ''} data-arquivo="${nome}">
+  return `<div class="fld${o.req ? ' req' : ''}"><span>${rotulo}</span><input type="file" accept="${o.foto ? 'image/*' : 'application/pdf,image/*'}" ${o.multi ? 'multiple' : ''} data-arquivo="${nome}">
     <input type="hidden" name="${nome}" value="">
     <span class="hint arq-st">${dica || (o.foto ? 'Fotos. Precisa de internet para enviar.' : 'PDF ou foto. Precisa de internet para enviar.')}</span></div>`;
 };
@@ -3718,8 +3820,19 @@ function chAtualizar(id) {
 function chConcluir(id) {
   const c = chById(id); if (!c) return;
   const valorSugerido = c.valor_aprovado || '';
+  /* Chamado de preventiva: a conclusão move a data do plano. Se o plano é de
+     conformidade (dedetização, caixa d'água, extintores...), o certificado ou
+     laudo é obrigatório: sem evidência, a obrigação não está cumprida. */
+  const plano = c.plano_id ? planoById(c.plano_id) : null;
+  const exigeCert = !!plano && plano.conformidade === 'Sim';
+  const per = plano ? Number(plano.periodicidade_dias) || 0 : 0;
   formSimples('Concluir chamado', `
     ${campoTexto('solucao', 'Solução aplicada', true, 'É isso que aparece no histórico do equipamento.')}
+    ${plano ? `<label class="fld req"><span>Data da execução</span><input type="date" name="dataExec" value="${today()}" max="${today()}">
+      <span class="hint">A próxima ${esc(plano.nome)} conta a partir desta data${per ? ', daqui a ' + plural(per, 'dia') : ''}.</span></label>
+    ${campoArquivo('arq_cert', 'Certificado ou laudo',
+      exigeCert ? 'Obrigatório: é a prova de que a obrigação foi cumprida. PDF ou foto. Precisa de internet.'
+        : 'Se o serviço emitiu certificado ou laudo, anexe aqui. PDF ou foto. Precisa de internet.', { req: exigeCert })}` : ''}
     <label class="fld"><span>Valor gasto</span><input type="text" name="valor" inputmode="decimal" placeholder="Ex.: 850,00" value="${esc(valorSugerido)}">
       ${valorSugerido ? '<span class="hint">Veio do orçamento aprovado. Ajuste se o valor final foi outro.</span>' : ''}</label>
     <label class="fld req"><span>O serviço tem garantia?</span>
@@ -3731,12 +3844,24 @@ function chConcluir(id) {
     ${campoArquivo('arq_fotos', 'Fotos do serviço', 'Pode escolher várias: peça trocada, serviço pronto. Precisa de internet.', { multi: true, foto: true })}`, f => {
     const s = f.solucao.value.trim();
     if (!s) return 'Descreva a solução aplicada.';
+    let dataExec = '';
+    if (plano) {
+      dataExec = f.dataExec.value;
+      if (!dataExec) return 'Informe a data da execução.';
+      if (dataExec > today()) return 'A data da execução não pode ser no futuro.';
+      if (exigeCert && !f.arq_cert.value) return 'Anexe o certificado ou laudo. Sem ele, a preventiva de conformidade não conta como feita.';
+    }
     const tem = f.temGar.value;
     if (!tem) return 'Informe se o serviço tem garantia.';
     const fim = f.garAte.value;
     if (tem === 'Sim' && !fim) return 'Informe até quando vai a garantia.';
     if (tem === 'Sim' && fim <= today()) return 'A garantia precisa terminar depois de hoje.';
-    const patch = { solucao: s, conclusao_real: nowISO(), valor_final: f.valor.value.trim(), gerou_garantia: tem };
+    /* Na preventiva, a conclusão real é o dia em que o serviço foi feito: é
+       dela que o menu Recalcular da planilha tira a última execução. */
+    const patch = {
+      solucao: s, conclusao_real: plano ? dataExec + ' ' + nowISO().slice(11) : nowISO(),
+      valor_final: f.valor.value.trim(), gerou_garantia: tem
+    };
     let dias = 0;
     if (tem === 'Sim') {
       dias = daysBetween(today(), fim);
@@ -3749,10 +3874,24 @@ function chConcluir(id) {
       patch.garantia_id = gid;
       evento(id, 'GARANTIA_REGISTRADA', { ativo_id: c.ativo_id, descricao: `Garantia de ${plural(dias, 'dia')}, até ${fmtD(fim)}` });
     }
+    if (plano) {
+      let certUrl = '';
+      try { certUrl = ((JSON.parse(f.arq_cert.value || '[]'))[0] || {}).url || ''; } catch (e) { certUrl = ''; }
+      anexarDoc('CHAMADO', id, 'Certificado ou laudo', f.arq_cert);
+      const mov = {
+        plano_id: plano.plano_id, ultima_execucao: dataExec,
+        proxima_execucao: per ? addDays(dataExec, per) : (plano.proxima_execucao || ''),
+        ultimo_chamado_id: c.numero || c.chamado_id
+      };
+      /* Sem certificado novo, o anterior continua valendo como o último. */
+      if (certUrl) mov.certificado_url = certUrl;
+      save('planos', mov, true);
+    }
     anexarDoc('CHAMADO', id, 'Nota fiscal', f.arq_nf);
     anexarDoc('CHAMADO', id, 'Foto de evidência', f.arq_fotos);
     mudarCh(c, 'Concluída', 'SERVICO_CONCLUIDO', patch, s);
-    toast(dias ? `Concluído. Garantia registrada até ${fmtD(fim)}.` : 'Chamado concluído');
+    const proxTxt = plano && per ? ` Próxima ${plano.nome.toLowerCase()} em ${fmtD(addDays(dataExec, per))}.` : '';
+    toast((dias ? `Concluído. Garantia registrada até ${fmtD(fim)}.` : 'Chamado concluído.') + proxTxt);
   }, 'Concluir', 'jade');
 }
 /* =========================================================================
@@ -4020,6 +4159,9 @@ function novaEmpresa(id) {
     }, true);
   });
 }
+/* Códigos das empresas no painel Checkpoint. Só sugestão no campo: vale o que
+   estiver escrito. */
+const CK_IDS = ['emp_mercearia', 'emp_merc_gloria', 'emp_gogui', 'emp_sushitrip'];
 function novaUnidade(id) {
   const u = id ? uniById(id) : null;
   cadastroSimples(u ? 'Editar unidade' : 'Nova unidade', `
@@ -4029,13 +4171,21 @@ function novaUnidade(id) {
       <label class="fld"><span>Cidade</span><input type="text" name="cidade" value="${esc(u ? u.cidade : '')}"></label>
       <label class="fld"><span>Situação</span><select name="ativo">${opts([{ v: 'Sim', t: 'Ativa' }, { v: 'Não', t: 'Inativa' }], u ? u.ativo : 'Sim')}</select></label>
     </div>
-    <label class="fld"><span>Responsável</span><select name="resp"><option value="">Ninguém</option>${opts(nomesResponsaveis(), u ? u.responsavel : '')}</select></label>`, f => {
+    <label class="fld"><span>Responsável</span><select name="resp"><option value="">Ninguém</option>${opts(nomesResponsaveis(), u ? u.responsavel : '')}</select></label>
+    <label class="fld"><span>Código no Checkpoint</span><input type="text" name="ck" list="lCk" autocomplete="off" value="${esc(u ? u.checkpoint_id || '' : '')}" placeholder="Ex.: emp_gogui">
+      <datalist id="lCk">${CK_IDS.map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>
+      <span class="hint">Liga a unidade ao painel Checkpoint (módulo Operações). Em branco, a unidade fica fora dele.</span></label>`, f => {
     if (!f.nome.value.trim()) return 'Informe o nome.';
+    const ck = f.ck.value.trim();
+    /* Duas unidades no mesmo código somariam no Checkpoint como se fossem uma. */
+    const outra = ck && DB.unidades.find(x => String(x.checkpoint_id || '').trim() === ck && (!u || x.unidade_id !== u.unidade_id));
+    if (outra) return `O código ${ck} já está em ${outra.nome}.`;
     save('unidades', {
       unidade_id: u ? u.unidade_id : uid('uni'), empresa_id: f.empresa.value, nome: f.nome.value.trim(),
       nome_curto: f.nome.value.trim(), cidade: f.cidade.value.trim(), endereco: u ? u.endereco : '',
       responsavel: f.resp.value, ativo: f.ativo.value, observacao: u ? u.observacao : '',
-      criado_por: u ? u.criado_por : USER.nome, criado_em: u ? u.criado_em : nowISO()
+      criado_por: u ? u.criado_por : USER.nome, criado_em: u ? u.criado_em : nowISO(),
+      checkpoint_id: ck
     }, true);
   });
 }
@@ -4445,6 +4595,7 @@ document.addEventListener('click', ev => {
     case 'novo-ativo': abrirCadastroAtivo({ empresa: CTX.empresa !== 'todas' ? CTX.empresa : '', unidade: CTX.unidade !== 'todas' ? CTX.unidade : '' }); break;
     case 'editar-ativo': abrirCadastroAtivo({ ativo_id: id }); break;
     case 'prev-abrir': abrirPreventiva(id); break;
+    case 'prev-conf': abrirConformidade(); break;
     case 'ch-filtro': F_CH.filtro = el.dataset.f; render(); break;
     case 'sub-dem': SUB_DEM = el.dataset.s; render(); break;
     case 'ir-ch': F_CH.filtro = el.dataset.f || 'abertos'; F_CH.q = ''; irPara('chamados'); break;
@@ -4542,30 +4693,41 @@ document.addEventListener('visibilitychange', () => {
    Técnica e o item abre do mesmo jeito.
    ========================================================= */
 const PEDIDO_ABRIR = 'gt_abrir_v1';
+/* Dois formatos de link:
+   #abrir=ch:<chamado_id> / #abrir=dem:<id>  botão Abrir do Telegram (id interno)
+   #ch=CH-0451 / #dem=DEM-0123                 Checkpoint e links feitos à mão (número)
+   O número é atribuído uma vez pelo servidor e nunca muda, por isso serve de
+   endereço estável. */
 function guardarPedidoAbrir() {
-  const m = String(location.hash || '').match(/abrir=(dem|ch):([^&]+)/);
-  if (!m) return;
-  try {
-    localStorage.setItem(PEDIDO_ABRIR, JSON.stringify({ tipo: m[1], id: decodeURIComponent(m[2]), ts: Date.now() }));
-  } catch (e) { }
+  const h = String(location.hash || '');
+  let p = null;
+  let m = h.match(/abrir=(dem|ch):([^&]+)/);
+  if (m) p = { tipo: m[1], id: decodeURIComponent(m[2]) };
+  else if ((m = h.match(/[#&](ch|dem)=([^&]+)/))) p = { tipo: m[1], num: decodeURIComponent(m[2]).trim().toUpperCase() };
+  if (!p) return;
+  p.ts = Date.now();
+  try { localStorage.setItem(PEDIDO_ABRIR, JSON.stringify(p)); } catch (e) { }
   /* Tira o pedido da barra de endereço, para recarregar não abrir de novo. */
   history.replaceState(null, '', location.pathname + location.search);
 }
 function abrirPedido(depoisDoLoad) {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(PEDIDO_ABRIR) || 'null'); } catch (e) { }
-  if (!p || !p.id) return;
+  if (!p || (!p.id && !p.num)) return;
   const limpar = () => { try { localStorage.removeItem(PEDIDO_ABRIR); } catch (e) { } };
   if (Date.now() - (p.ts || 0) > 2 * 3600e3) { limpar(); return; }
-  const achou = p.tipo === 'ch' ? chById(p.id) : demById(p.id);
+  const porNumero = lista => lista.find(x => String(x.numero || '').trim().toUpperCase() === p.num);
+  const achou = p.tipo === 'ch'
+    ? (p.id ? chById(p.id) : porNumero(DB.chamados))
+    : (p.id ? demById(p.id) : porNumero(DB.demandas));
   if (achou) {
     limpar();
-    if (p.tipo === 'ch') abrirChamado(p.id); else abrirDemanda(p.id);
+    if (p.tipo === 'ch') abrirChamado(achou.chamado_id); else abrirDemanda(achou.id);
     return;
   }
   /* Só desiste depois de a planilha chegar: antes disso, o item pode ser
      novo demais para já estar guardado no aparelho. */
-  if (depoisDoLoad) { limpar(); toast('Não encontrei o item do aviso. Ele pode ter sido apagado.', true); }
+  if (depoisDoLoad) { limpar(); toast(p.num ? `Não encontrei ${p.num}.` : 'Não encontrei o item do aviso. Ele pode ter sido apagado.', true); }
 }
  
 (function init() {
