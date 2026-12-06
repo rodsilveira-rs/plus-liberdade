@@ -306,6 +306,12 @@ button.item:hover,.item.click:hover{border-color:#C9CCD1}
 .dobra-ck{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin:-4px 0 12px;cursor:pointer}
 .dobra-ck input{width:20px;height:20px;accent-color:var(--red-q);margin:0}
 .btn.danger{background:var(--red-q);color:#fff}
+.btn.big{width:100%;justify-content:center;padding:14px;font-size:16px;margin-top:6px}
+button.link{background:none;border:0;padding:0;color:var(--blue,#2563eb);font:inherit;text-decoration:underline;cursor:pointer}
+.lanc{padding:16px;margin-bottom:18px}
+.hora-sel{display:flex;align-items:center;gap:6px}.hora-sel select{flex:1;min-width:0}.hora-sel span{font-weight:700}
+.lanc-mais{margin:4px 0 12px}.lanc-mais summary{cursor:pointer;color:var(--ink-2,#57534e);font-weight:600;padding:6px 0}
+.qr-neutro .avatar{background:var(--ink-3,#78716c)!important}.qr-neutro .p-amber{background:#F1EFEC;color:#57534E}
 .lib-topo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--green-soft, #DCFCE7);border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .lib-topo span{flex:1;min-width:160px;font-size:14px}
 .pdf-arq{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:4px 0 10px;background:var(--card)}
@@ -340,7 +346,7 @@ button.item:hover,.item.click:hover{border-color:#C9CCD1}
    guardados no aparelho.
    ════════════════════════════════════════════════════════════════ */
 const CFG = {
-  VERSAO: '2026.12.06-a',
+  VERSAO: '2026.12.06-b',
   GAS_URL: 'https://script.google.com/macros/s/AKfycbwBc-EXOlX-SpXNGfYc0g0JekacWor2ty7BHzQ3LJEzYTh6Pg7PALbe26TgjzJZ_-eY/exec',
   MENU_URL: 'https://rodsilveira-rs.github.io/qfood-dashboard/Index_Menu.html',
   SESSAO_H: 8,
@@ -623,7 +629,7 @@ function sair() {
    ════════════════════════════════════════════════════════════════ */
 const S = {
   sessao: null, base: null, d: null, fila: [], enviando: false,
-  view: 'inicio', sync: { estado: 'mute', hora: '' },
+  view: 'lancar', sync: { estado: 'mute', hora: '' },
   f: { solEscopo: 'abertas', solEmp: '', solBusca: '', banco: '', bancoFun: '', bancoSem: '', pagTab: 'apagar', valTab: '', resEnv: 'novos', resEmp: '', envAba: 'novos', envEmp: '', indAba: 'resumo', indPer: '30', indEmp: '', indUni: '', indSet: '', indCc: '', indFun: '', indVin: '' },
   sel: {}, modalCtx: null
 };
@@ -981,14 +987,12 @@ function contar() {
    MOLDURA (lateral, topo, barra de baixo)
    ════════════════════════════════════════════════════════════════ */
 function navItens(c) {
+  /* Modo simples: 4 telas, sem contadores */
   const u = U();
   const l = [
-    { v: 'inicio', t: 'Início', i: 'inicio', n: c.aprovar.length + c.validar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.pedidos.length + c.conferir.length },
-    { v: 'solicitacoes', t: 'Solicitações', i: 'lista', n: c.vagas.length },
-    { v: 'validacao', t: 'Validação', i: 'validar', n: c.validar.length + c.conferir.length, so: u.gestor || u.liberaRH },
-    { v: 'enviar', t: 'Mandar ao financeiro', i: 'enviar', n: c.enviar.length, so: u.admin || u.financeiro || u.gestor || u.liberaRH },
-    { v: 'banco', t: 'Banco de extras', i: 'pessoas' },
-    { v: 'risco', t: 'Recorrência', i: 'risco', n: c.risco.filter(p => riscoHoje(p) === 'vermelho').length, so: u.admin || u.financeiro || u.gestor },
+    { v: 'lancar', t: 'Lançar extra', i: 'mais' },
+    { v: 'enviar', t: 'Pagamento', i: 'enviar', so: u.admin || u.financeiro || u.gestor || u.liberaRH },
+    { v: 'banco', t: 'Pessoas', i: 'pessoas' },
     { v: 'indicadores', t: 'Indicadores', i: 'grafico', so: u.admin || u.financeiro || u.gestor },
     { v: 'config', t: 'Configurações', i: 'config', so: u.admin }
   ];
@@ -1000,8 +1004,7 @@ function renderMoldura(c) {
   $('#side').innerHTML =
     '<div class="side-brand"><div class="wm"><span class="q">Q</span>Food</div><div class="wm-sub">Extras do grupo</div></div>' +
     '<nav class="side-nav">' + itens.map(x => '<button type="button" data-act="ir" data-v="' + x.v + '" class="' + (S.view === x.v ? 'on' : '') + '">' +
-      ic(x.i) + esc(x.t) + (x.n ? '<span class="n">' + x.n + '</span>' : '') + '</button>').join('') + '</nav>' +
-    '<button type="button" class="side-nova" data-act="nova">' + ic('mais') + 'Nova solicitação</button>' +
+      ic(x.i) + esc(x.t) + '</button>').join('') + '</nav>' +
     '<div class="side-foot"><div class="side-user"><span class="avatar">' + esc(iniciais(u.nome)) + '</span><div><b>' + esc(u.nome) + '</b><small>' + esc(papel()) + '</small></div></div>' +
     '<a href="' + CFG.MENU_URL + '">' + ic('grade') + 'Menu principal</a>' +
     '<button type="button" data-act="sair">' + ic('sair') + 'Sair</button>' +
@@ -1011,12 +1014,9 @@ function renderMoldura(c) {
   $('#top').innerHTML = '<div class="wm"><span class="q">Q</span>Food</div><span class="top-t">' + esc(titulo) + '</span><span class="grow"></span>' +
     '<button type="button" class="icon-btn" data-act="recarregar" aria-label="Atualizar">' + ic('sync') + '</button>' +
     '<button type="button" class="avatar" data-act="mais-menu" aria-label="Conta">' + esc(iniciais(u.nome)) + '</button>';
-  const b = (v, t, i, n) => '<button type="button" data-act="ir" data-v="' + v + '" class="' + (S.view === v ? 'on' : '') + '">' + ic(i) +
-    (n ? '<span class="bdg">' + n + '</span>' : '') + esc(t) + '</button>';
-  $('#bnav').innerHTML = b('inicio', 'Início', 'inicio', c.aprovar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.pedidos.length + c.conferir.length) + b('solicitacoes', 'Solicitações', 'lista', c.vagas.length) +
-    '<div><button type="button" class="fab" data-act="nova" aria-label="Nova solicitação">' + ic('mais') + '</button></div>' +
-    (u.gestor || u.liberaRH ? b('validacao', 'Validar', 'validar', c.validar.length + c.conferir.length) : b('banco', 'Banco', 'pessoas')) +
-    '<button type="button" data-act="mais-menu" class="' + (['banco', 'enviar', 'risco', 'config', 'indicadores'].indexOf(S.view) >= 0 && u.gestor ? 'on' : '') + '">' + ic('menu') + 'Mais</button>';
+  const b = (v, t, i) => '<button type="button" data-act="ir" data-v="' + v + '" class="' + (S.view === v ? 'on' : '') + '">' + ic(i) + esc(t) + '</button>';
+  $('#bnav').innerHTML = itens.filter(x => x.v !== 'config').map(x => b(x.v, { lancar: 'Lançar', enviar: 'Pagamento', banco: 'Pessoas', indicadores: 'Indicadores' }[x.v], x.i)).join('');
+  $('#bnav').style.gridTemplateColumns = 'repeat(' + itens.filter(x => x.v !== 'config').length + ',1fr)';
 }
 function pintarSync() {
   const n = S.fila.length;
@@ -1034,10 +1034,16 @@ function pintarSync() {
    ════════════════════════════════════════════════════════════════ */
 function render() {
   if (!S.d) return;
+  if (VIEWS_SIMPLES.indexOf(S.view) < 0) S.view = 'lancar';
   const c = contar();
   renderMoldura(c);
-  const v = { inicio: vInicio, solicitacoes: vSolicitacoes, validacao: vValidacao, banco: vBanco, enviar: vEnviar, risco: vRisco, indicadores: vIndicadores, config: vConfig }[S.view] || vInicio;
+  /* Lançar: não redesenha o formulário no meio do preenchimento (a carga
+     de fundo chama render); só atualiza listas e dicas. */
+  if (S.view === 'lancar' && $('#f-lanc') && !S.lancNovo) { atualizarLanc(); pintarSync(); return; }
+  S.lancNovo = false;
+  const v = { lancar: vLancar, banco: vBanco, enviar: vEnviar, indicadores: vIndicadores, config: vConfig }[S.view] || vLancar;
   $('#view').innerHTML = v(c);
+  if (S.view === 'lancar') atualizarLanc();
   /* Aba ativa sempre à vista (no celular as abas rolam de lado) */
   const tb = $('#view .tabs'), on = tb && tb.querySelector('.on');
   if (on) { const a = tb.getBoundingClientRect(), b = on.getBoundingClientRect(); if (b.left < a.left || b.right > a.right) tb.scrollLeft += b.left - a.left - (a.width - b.width) / 2; }
@@ -2965,6 +2971,142 @@ async function montarPdfResumo(Pdf, escs, dados, fotos, assin) {
 }
 
 /* ════════════════════════════════════════════════════════════════
+   MODO SIMPLES (dez/2026) — só 4 telas: Lançar · Pagamento · Pessoas ·
+   Indicadores. Sem alertas, sem contadores vermelhos, sem etapas.
+   O gestor lança o extra já feito (quem, onde, quando, quanto) e ele vai
+   direto para "Pagamento", onde vira card/texto para o Gustavo.
+   ════════════════════════════════════════════════════════════════ */
+const VIEWS_SIMPLES = ['lancar', 'enviar', 'banco', 'indicadores', 'config'];
+const LANC_ULT = 'ext_lanc_ult';
+const podeLancar = s => U().admin || podeValidar(s) || U().escopos.some(e => noEscopo(e, s));
+function casasLanc() {
+  const l = [];
+  S.d.estrutura.forEach(r => {
+    if (!podeLancar(r)) return;
+    const k = r.empresa + '|' + r.unidade;
+    if (!l.some(x => x.k === k)) l.push({ k, empresa: r.empresa, unidade: r.unidade, nome: (r.empresa_nome || empNome(r.empresa)) + (r.unidade && up(r.unidade) !== up(r.empresa_nome || '') ? ' ' + r.unidade : '') });
+  });
+  return l;
+}
+const pessoasLanc = () => S.d.pessoas.filter(p => ['INATIVO', 'RECUSADO'].indexOf(up(p.status)) < 0).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+function selHora(nome, val) {
+  const [h, m] = String(val || '').split(':');
+  const hs = []; for (let i = 0; i < 24; i++) hs.push(pad(i));
+  const ms = []; for (let i = 0; i < 60; i += 5) ms.push(pad(i));
+  return '<div class="hora-sel" data-hora="' + nome + '"><select aria-label="Hora" data-h>' + hs.map(x => '<option' + (x === h ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+    '<span>:</span><select aria-label="Minuto" data-m>' + ms.map(x => '<option' + (x === m ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+    '<input type="hidden" name="' + nome + '" value="' + esc(val) + '"></div>';
+}
+function lancUlt() { try { return JSON.parse(localStorage.getItem(LANC_ULT) || '{}'); } catch (e) { return {}; } }
+function vLancar() {
+  const u = lancUlt(), casas = casasLanc();
+  if (!casas.length) return ph('Lançar extra', '') + '<div class="empty">Você ainda não tem empresa liberada para lançar extras. Fale com o Rodrigo.</div>';
+  const casa = casas.some(c => c.k === u.casa) ? u.casa : casas[0].k;
+  const hoje = hojeStr(), ontem = addDias(hoje, -1);
+  const meus = S.d.escalas.filter(e => e.origem === 'LANCADO' && low(e.validador) === U().email && e.status === 'VALIDADO')
+    .sort((a, b) => String(b.validado_em).localeCompare(String(a.validado_em))).slice(0, 5);
+  return ph('Lançar extra', 'Quem trabalhou, onde, quando e quanto foi combinado. Já vai direto para o pagamento.') +
+    '<form id="f-lanc" class="card lanc" autocomplete="off">' +
+    '<div class="field"><label>Pessoa <span class="req">*</span></label><input name="pessoa" list="lanc-pessoas" placeholder="Digite o nome" autocomplete="off"><datalist id="lanc-pessoas"></datalist>' +
+      '<span class="hint" id="lanc-pes-hint">Não achou? <button type="button" class="link" data-act="pessoa-nova">Cadastrar pessoa</button></span></div>' +
+    '<div class="row2"><div class="field"><label>Onde <span class="req">*</span></label><select name="casa">' + casas.map(c => '<option value="' + esc(c.k) + '"' + (c.k === casa ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label>Setor <span class="req">*</span></label><select name="setor"></select></div></div>' +
+    '<div class="field"><label>Função <span class="req">*</span></label><select name="funcao_id"><option value="">Escolha</option>' + S.d.funcoes.filter(f => up(f.ativo) !== 'NAO').map(f => '<option value="' + esc(f.funcao_id) + '"' + (f.funcao_id === u.funcao_id ? ' selected' : '') + '>' + esc(f.nome) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>Dia <span class="req">*</span></label><div class="seg" id="lanc-dia"><button type="button" class="on" data-act="lanc-dia" data-d="' + hoje + '">Hoje</button><button type="button" data-act="lanc-dia" data-d="' + ontem + '">Ontem</button><button type="button" data-act="lanc-dia" data-d="outro">Outro dia</button></div>' +
+      '<input type="date" name="data" value="' + hoje + '" max="' + hoje + '" hidden></div>' +
+    '<div class="row2"><div class="field"><label>Entrou</label>' + selHora('hora_ini', u.hora_ini || '18:00') + '</div>' +
+      '<div class="field"><label>Saiu</label>' + selHora('hora_fim', u.hora_fim || '23:00') + '</div></div>' +
+    '<div class="field"><label>Valor combinado (R$) <span class="req">*</span></label><input name="valor" inputmode="decimal" placeholder="Ex.: 120"><span class="hint" id="lanc-valor-hint"></span></div>' +
+    '<details class="lanc-mais"><summary>Mais detalhes (opcional)</summary>' +
+      '<div class="row2"><div class="field"><label>Intervalo sem pagar (min)</label><input name="intervalo_min" inputmode="numeric" value="0"></div>' +
+      '<div class="field"><label>Motivo</label><select name="motivo"><option value="">—</option>' + S.d.motivos.map(m => '<option' + (m === u.motivo ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></div></div>' +
+      '<div class="field"><label>Observação</label><input name="obs" placeholder="Ex.: dobrou, cobriu folga da Ana"></div></details>' +
+    '<div class="resumo" id="lanc-resumo"></div>' +
+    '<button type="button" class="btn ok big" data-act="lanc-enviar">' + ic('check') + 'Lançar</button>' +
+    '</form>' +
+    (meus.length ? '<div class="sec"><div class="sec-t">Seus últimos lançamentos<span class="grow"></span><button class="btn ghost sm" data-act="ir" data-v="enviar">Ir para pagamento</button></div><div class="list">' +
+      meus.map(e => '<div class="item"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + '</div><div class="m">' + esc(diaCurto(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + ' · ' + esc(local(solDe(e.sol_id) || {})) + '</div>' +
+        '<div class="m mute">' + (e.resumo_em ? 'Mandado ao financeiro' : 'Falta mandar ao financeiro') + '</div></div><div class="r"><b class="num">' + dinheiro(e.valor_final) + '</b></div></div>').join('') + '</div></div>' : '');
+}
+function lancPessoa(nome) {
+  const n = low(String(nome || '').trim());
+  return n ? pessoasLanc().find(p => low(p.nome) === n) : null;
+}
+function atualizarLanc(campo) {
+  const f = $('#f-lanc'); if (!f) return;
+  const dl = $('#lanc-pessoas'), ps = pessoasLanc();
+  if (dl && dl.childElementCount !== ps.length) dl.innerHTML = ps.map(p => '<option value="' + esc(p.nome) + '">').join('');
+  $$('.hora-sel', f).forEach(w => { w.querySelector('input').value = w.querySelector('[data-h]').value + ':' + w.querySelector('[data-m]').value; });
+  const [emp, uni] = (f.casa.value || '|').split('|');
+  if (campo === undefined || campo === 'casa') {
+    const u = lancUlt();
+    const ss = S.d.estrutura.filter(r => r.empresa === emp && r.unidade === uni && podeLancar(r)).map(r => r.setor);
+    const antes = f.setor.value || u.setor;
+    f.setor.innerHTML = ss.map(s => '<option' + (s === antes ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
+  }
+  const p = lancPessoa(f.pessoa.value);
+  const hint = $('#lanc-pes-hint');
+  let ult = null;
+  if (p) {
+    ult = S.d.escalas.filter(e => e.pessoa_id === p.pessoa_id && e.status === 'VALIDADO').sort((a, b) => b.data.localeCompare(a.data))[0];
+    if (campo === 'pessoa' && !f.funcao_id.value) {
+      const hab = (S.d.pessoaFuncao || []).find(r => r.pessoa_id === p.pessoa_id && up(r.ativo) !== 'NAO');
+      if (hab) f.funcao_id.value = hab.funcao_id;
+    }
+    hint.innerHTML = (p.pix_tem === 'SIM' || p.pix_ok || p.tem_pix ? '' : '') + (ult ? 'Última vez: ' + dinheiro(ult.valor_final) + ' em ' + esc(diaCurto(ult.data)) : 'Primeiro extra desta pessoa.');
+  } else hint.innerHTML = f.pessoa.value ? '<span class="txt-red">Não achei essa pessoa.</span> <button type="button" class="link" data-act="pessoa-nova">Cadastrar pessoa</button>' : 'Não achou? <button type="button" class="link" data-act="pessoa-nova">Cadastrar pessoa</button>';
+  const x = formDados(f);
+  const hs = horasTurno(x.data, x.hora_ini, x.hora_fim, x.intervalo_min);
+  const tab = x.funcao_id ? valorDe(x.funcao_id, hs, x.data) : 0;
+  $('#lanc-valor-hint').innerHTML = (ult ? 'Última vez: ' + dinheiro(ult.valor_final) + ' · ' : '') + (tab ? 'tabela para ' + hFmt(hs) + ': ' + dinheiro(tab) : '');
+  $('#lanc-resumo').innerHTML = hs > 0 ? '<b>' + hFmt(hs) + '</b> de trabalho' + (num(x.valor) > 0 ? ' · a pagar <b>' + dinheiro(num(x.valor)) + '</b>' : '') : '<span class="txt-red">Confira os horários.</span>';
+}
+function lancDia(d) {
+  const f = $('#f-lanc'); if (!f) return;
+  if (d === 'outro') { f.data.hidden = false; f.data.focus(); try { f.data.showPicker(); } catch (e) { } }
+  else { f.data.value = d; f.data.hidden = true; }
+  $$('#lanc-dia button').forEach(b => b.classList.toggle('on', b.dataset.d === d));
+  atualizarLanc('data');
+}
+async function enviarLanc() {
+  const f = $('#f-lanc'); if (!f) return;
+  atualizarLanc('envio');
+  const x = formDados(f), p = lancPessoa(x.pessoa);
+  if (!p) return toast('Escolha a pessoa da lista (ou cadastre antes).', 'err');
+  if (!x.setor || !x.funcao_id) return toast('Escolha setor e função.', 'err');
+  if (!(num(x.valor) > 0)) return toast('Digite o valor combinado.', 'err');
+  if (!x.data || x.data > hojeStr()) return toast('Escolha o dia (hoje ou antes).', 'err');
+  if (!(horasTurno(x.data, x.hora_ini, x.hora_fim, x.intervalo_min) > 0)) return toast('Confira os horários.', 'err');
+  const [empresa, unidade] = x.casa.split('|');
+  try {
+    await online('lancarExtra', { sol_id: uid('sol'), esc_id: uid('esc'), pessoa_id: p.pessoa_id, empresa, unidade, setor: x.setor, funcao_id: x.funcao_id,
+      data: x.data, hora_ini: x.hora_ini, hora_fim: x.hora_fim, intervalo_min: Math.round(num(x.intervalo_min)), valor: Math.round(num(x.valor) * 100) / 100,
+      motivo: x.motivo, obs: x.obs }, 'Lançando…');
+  } catch (e) { return; }
+  try { localStorage.setItem(LANC_ULT, JSON.stringify({ casa: x.casa, setor: x.setor, funcao_id: x.funcao_id, hora_ini: x.hora_ini, hora_fim: x.hora_fim, motivo: x.motivo })); } catch (e) { }
+  toast('Lançado: ' + p.nome + ' · ' + dinheiro(num(x.valor)));
+  S.lancNovo = true;
+  await carregar();
+  S.lancNovo = true; render();
+  const n = $('#f-lanc [name=pessoa]'); if (n) n.focus();
+}
+/* Apagar um lançamento errado */
+function abrirApagar(escId) {
+  const e = S.d.escalas.find(x => x.esc_id === escId); if (!e) return;
+  S.modalCtx = { tipo: 'apagar', id: escId };
+  modal('Apagar lançamento', '<div class="item" style="margin-bottom:12px"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + ' · ' + dinheiro(e.valor_final) + '</div><div class="m">' + esc(diaCurto(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + '</div></div></div>' +
+    (e.resumo_em ? '<div class="alerta azul">Este extra já foi mandado ao Gustavo. Avise ele que foi apagado.</div>' : '') +
+    '<div class="field"><label>Por que apagar? <span class="req">*</span></label><input id="ap-txt" placeholder="Ex.: lancei duas vezes, pessoa errada"></div>',
+    '<button class="btn ghost" data-act="fechar">Voltar</button><button class="btn danger" data-act="apagar-ok">Apagar</button>');
+}
+async function apagarOk() {
+  const c = S.modalCtx, txt = ($('#ap-txt').value || '').trim();
+  if (txt.length < 3) return toast('Diga por que está apagando.', 'err');
+  try { await online('apagarLancamento', { esc_id: c.id, motivo: txt }, 'Apagando…'); } catch (e) { return; }
+  fechar(); toast('Lançamento apagado.'); await carregar();
+}
+
+/* ════════════════════════════════════════════════════════════════
    MANDAR AO FINANCEIRO (dez/2026) — o sistema só registra. O gestor
    marca os extras validados e gera um card (imagem) e um texto prontos
    para o WhatsApp do Gustavo. O PIX vem do servidor na hora e não fica
@@ -2994,10 +3136,14 @@ function vEnviar(c) {
   Object.keys(ENV.sel).forEach(id => { if (!l.some(e => e.esc_id === id)) delete ENV.sel[id]; });
   const sel = l.filter(e => ENV.sel[e.esc_id]), tot = sel.reduce((t, e) => t + num(e.valor_final), 0);
   const aba = (v, t) => '<button class="' + ((f.envAba || 'novos') === v ? 'on' : '') + '" data-act="env-aba" data-v="' + v + '">' + t + '</button>';
-  let h = ph('Mandar ao financeiro', 'Marque os extras e gere o card com foto, dia, horário, valor e PIX. Mande no WhatsApp do Gustavo.') +
+  /* Extras que vieram pelo QR e precisam de um toque (sem cor de alerta) */
+  const qrConf = c.conferir || [], qrFoto = (c.fotos || []).filter(e => (estadoFoto(e) || {}).fechou);
+  const qr = (qrConf.length || qrFoto.length) ? '<div class="sec qr-neutro"><div class="sec-t">Vieram pelo QR · confira antes de mandar</div><div class="list">' +
+    qrConf.map(itemConferir).join('') + qrFoto.map(itemFoto).join('') + '</div></div>' : '';
+  let h = ph('Pagamento', 'Marque os extras e gere o card com foto, dia, horário, valor e PIX. Mande no WhatsApp do Gustavo.') + qr +
     '<div class="tabs">' + aba('novos', 'Falta mandar (' + novos.length + ')') + aba('enviados', 'Já mandados · 30 dias (' + env.length + ')') + '</div>' +
     (emps.length > 1 ? '<div class="filtros"><select data-f="envEmp"><option value="">Todas as empresas</option>' + emps.map(x => '<option value="' + esc(x) + '"' + (up(f.envEmp) === up(x) ? ' selected' : '') + '>' + esc(empNome(x)) + '</option>').join('') + '</select></div>' : '');
-  if (!l.length) return h + '<div class="empty">' + (f.envAba === 'enviados' ? 'Nada mandado nos últimos 30 dias.' : 'Tudo o que foi validado já foi mandado ao financeiro.') + '</div>';
+  if (!l.length) return h + '<div class="empty">' + (f.envAba === 'enviados' ? 'Nada mandado nos últimos 30 dias.' : 'Nada para mandar agora. Lance um extra e ele aparece aqui.') + '</div>';
   h += '<div class="list">' + l.map(e => {
     const s = solDe(e.sol_id) || {}, on = !!ENV.sel[e.esc_id], al = String(e.foto_alertas || '').split(' | ').filter(Boolean);
     return '<div class="item lib' + (al.length ? ' lib-al' : '') + '"><input type="checkbox" class="lib-ck" data-act="env-sel" data-id="' + esc(e.esc_id) + '"' + (on ? ' checked' : '') + ' aria-label="Selecionar ' + esc(e.pessoa_nome) + '">' +
@@ -3006,6 +3152,7 @@ function vEnviar(c) {
       '<div class="m">' + esc(diaCurto(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + ' · ' + esc(e.numero) + ' · validado por ' + esc(e.validador_nome || '—') + '</div>' +
       (al.length ? '<div class="m f-alerta">' + ic('alerta', 'sm') + esc(al.join(' · ')) + '</div>' : '') +
       (e.resumo_em ? '<div class="m res-ja">' + ic('check', 'sm') + 'Mandado em ' + esc(dataBr(String(e.resumo_em).slice(0, 10))) + ' às ' + esc(String(e.resumo_em).slice(11, 16)) + ' (' + esc(e.resumo_por_nome || '') + ')</div>' : '') +
+      (podeLancar(s) && e.status_fin !== 'PAGO' ? '<div class="acts"><button class="btn ghost sm" data-act="corrigir-valor" data-id="' + esc(e.esc_id) + '">Corrigir valor</button><button class="btn ghost sm" data-act="apagar" data-id="' + esc(e.esc_id) + '">Apagar</button></div>' : '') +
       '</div><div class="r"><b class="num">' + dinheiro(e.valor_final) + '</b></div></div>';
   }).join('') + '</div>';
   h += '<div class="lib-barra"><span>' + plural(sel.length, 'selecionado') + ' · <b>' + dinheiro(tot) + '</b></span>' +
@@ -3393,7 +3540,11 @@ document.addEventListener('click', ev => {
   if (a === 'sel' || a === 'selpag' || a === 'esc-todos' || a === 'lib-sel' || a === 'res-sel' || a === 'env-sel') return;   // tratados no change
   switch (a) {
     case 'fechar': fechar(); break;
-    case 'ir': fechar(); S.view = el.dataset.v; S.sel = {}; render(); window.scrollTo(0, 0); break;
+    case 'ir': fechar(); S.view = el.dataset.v; S.sel = {}; S.lancNovo = true; render(); window.scrollTo(0, 0); break;
+    case 'lanc-dia': lancDia(el.dataset.d); break;
+    case 'lanc-enviar': enviarLanc(); break;
+    case 'apagar': abrirApagar(id); break;
+    case 'apagar-ok': apagarOk(); break;
     case 'ir-sol-aprovar': S.view = 'solicitacoes'; S.f.solEscopo = 'aprovar'; render(); break;
     case 'ir-sol-abertas': S.view = 'solicitacoes'; S.f.solEscopo = 'abertas'; render(); break;
     case 'ir-validacao': S.view = 'validacao'; S.f.valTab = 'pendentes'; render(); break;
@@ -3511,6 +3662,7 @@ document.addEventListener('change', ev => {
   if (el.dataset.act === 'esc-todos') { S.modalCtx.todos = el.checked; abrirEscalar(S.modalCtx.id); return; }
   if (el.dataset.f) { S.f[el.dataset.f] = el.value; render(); return; }
   if (el.closest('#f-nova')) atualizarNova(el.name);
+  if (el.closest('#f-lanc')) atualizarLanc(el.closest('.hora-sel') ? 'hora' : el.name);
   if (el.closest('#f-ped')) atualizarPedidoQr(el.name);
   if (el.closest('#f-conf')) atualizarConferir(el.name);
   if (el.closest('#val-sim')) calcValidar();
@@ -3528,6 +3680,7 @@ document.addEventListener('input', ev => {
     return;
   }
   if (el.closest && el.closest('#f-nova')) atualizarNova(el.name);
+  if (el.closest && el.closest('#f-lanc') && (el.name === 'pessoa' || el.name === 'valor' || el.name === 'intervalo_min')) atualizarLanc(el.name);
   if (el.id === 'v-valor' && S.modalCtx) S.modalCtx.editado = true;
   if (el.closest && el.closest('#val-sim')) calcValidar();
 });
