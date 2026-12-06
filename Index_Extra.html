@@ -340,7 +340,7 @@ button.item:hover,.item.click:hover{border-color:#C9CCD1}
    guardados no aparelho.
    ════════════════════════════════════════════════════════════════ */
 const CFG = {
-  VERSAO: '2026.11.17-a',
+  VERSAO: '2026.12.06-a',
   GAS_URL: 'https://script.google.com/macros/s/AKfycbwBc-EXOlX-SpXNGfYc0g0JekacWor2ty7BHzQ3LJEzYTh6Pg7PALbe26TgjzJZ_-eY/exec',
   MENU_URL: 'https://rodsilveira-rs.github.io/qfood-dashboard/Index_Menu.html',
   SESSAO_H: 8,
@@ -398,7 +398,8 @@ const ICO = {
   local: '<path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>',
   alerta: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
-  enviar: '<path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7"/><path d="M16 6l-4-4-4 4M12 2v14"/>'
+  enviar: '<path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7"/><path d="M16 6l-4-4-4 4M12 2v14"/>',
+  copiar: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>'
 };
 const ic = (n, c) => '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICO[n] || '') + '</svg>';
 
@@ -623,7 +624,7 @@ function sair() {
 const S = {
   sessao: null, base: null, d: null, fila: [], enviando: false,
   view: 'inicio', sync: { estado: 'mute', hora: '' },
-  f: { solEscopo: 'abertas', solEmp: '', solBusca: '', banco: '', bancoFun: '', bancoSem: '', pagTab: 'apagar', valTab: '', resEnv: 'novos', resEmp: '', indAba: 'resumo', indPer: '30', indEmp: '', indUni: '', indSet: '', indCc: '', indFun: '', indVin: '' },
+  f: { solEscopo: 'abertas', solEmp: '', solBusca: '', banco: '', bancoFun: '', bancoSem: '', pagTab: 'apagar', valTab: '', resEnv: 'novos', resEmp: '', envAba: 'novos', envEmp: '', indAba: 'resumo', indPer: '30', indEmp: '', indUni: '', indSet: '', indCc: '', indFun: '', indVin: '' },
   sel: {}, modalCtx: null
 };
 const U = () => S.d.usuario;
@@ -646,7 +647,8 @@ const local = sol => empNome(sol.empresa) + (sol.unidade && norm(sol.unidade) !=
 function bate(a, b, n) { if (!a || a === '*') return true; return n ? norm(a) === norm(b) : up(a) === up(b); }
 const noEscopo = (e, s) => bate(e.empresa, s.empresa) && bate(e.unidade, s.unidade, true) && bate(e.setor, s.setor, true);
 const podeAprovar = s => U().admin || U().escopos.some(e => e.papel === 'APROVADOR' && noEscopo(e, s));
-const autoaprova = s => U().admin || U().escopos.some(e => e.papel === 'APROVADOR' && e.autoaprova && noEscopo(e, s));
+/* Simplificado (dez/2026): não há mais etapa de aprovação, toda solicitação já nasce aprovada. */
+const autoaprova = s => true;
 const podeValidar = s => U().admin || U().escopos.some(e => noEscopo(e, s));
 const podeEscalar = s => podeValidar(s) || low(s.solicitante) === U().email;
 function papel() {
@@ -720,10 +722,7 @@ function rotuloEsc(e) {
     return st && st.fechou ? ['Sem foto de saída', 'p-amber'] : ['Trabalhando · falta a saída', 'p-blue'];
   }
   if ((e.status === 'CONFIRMADO' || e.status === 'CONVIDADO') && agoraMin() >= turno(e).fim) return ['Aguardando validação', 'p-purple'];
-  if (e.status === 'VALIDADO' && e.status_fin) {
-    const f = ST_FIN[e.status_fin];
-    return e.status_fin === 'AGENDADO' ? [f[0] + ' ' + extDataCurta(e.pag_data_prevista), f[1]] : f;
-  }
+  if (e.status === 'VALIDADO') return e.resumo_em ? ['Enviado ao financeiro ' + extDataCurta(String(e.resumo_em).slice(0, 10)), 'p-green'] : ['Validado · falta mandar', 'p-purple'];
   return ST_ESC[e.status];
 }
 function riscoDe(p, cand) {
@@ -796,7 +795,7 @@ function aplicarLocal(it) {
       if (t === 'sai') {
         const so = solDe(e.sol_id), hi = String(e.foto_ent_em).slice(11, 16), hf = String(p.feito_em).slice(11, 16);
         const hs = Math.max(0, (extMin_(p.feito_em.slice(0, 10), hf) - extMin_(String(e.foto_ent_em).slice(0, 10), hi) - num(so && so.intervalo_min)) / 60);
-        Object.assign(e, { status: 'VALIDADO', hora_ini_real: hi, hora_fim_real: hf, horas: hs.toFixed(2), valor_final: String(e.valor_combinado), status_fin: 'AGUARDA_LIB', validador_nome: u.nome });
+        Object.assign(e, { status: 'VALIDADO', hora_ini_real: hi, hora_fim_real: hf, horas: hs.toFixed(2), valor_final: String(e.valor_combinado), status_fin: 'LIBERADO', validador_nome: u.nome });
         if (so) recalc(so);
       }
       break;
@@ -838,7 +837,7 @@ function aplicarLocal(it) {
       if (e) {
         if (p.realizou) {
           e.status = 'VALIDADO'; e.hora_ini_real = p.hora_ini_real; e.hora_fim_real = p.hora_fim_real;
-          e.valor_final = String(p._valor || 0); e.status_fin = p.pag_modo === 'AGENDADO' ? 'AGENDADO' : 'LIBERADO'; e.pag_data_prevista = p.pag_data || '';
+          e.valor_final = String(p._valor || 0); e.status_fin = 'LIBERADO'; e.pag_data_prevista = '';
         } else { e.status = 'FALTOU'; e.valor_final = '0'; }
         e.validador_nome = u.nome; e._pend = true;
         const so = solDe(e.sol_id); if (so) recalc(so);
@@ -971,11 +970,11 @@ function contar() {
   const validar = d.escalas.filter(e => (e.status === 'CONVIDADO' || e.status === 'CONFIRMADO') && turno(e).ini <= am && solDe(e.sol_id) && podeValidar(solDe(e.sol_id)) &&
     solDe(e.sol_id).status !== 'SOLICITADA' && !ehFoto(e) && !(e.assinado_em && am < turno(e).fim + 30) && !(usaQr(e.empresa) && am <= turno(e).ini + fotoJan()))
     .sort((a, b) => turno(a).fim - turno(b).fim);
-  const pagar = U().financeiro ? d.escalas.filter(e => e.status === 'VALIDADO' && (e.status_fin === 'LIBERADO' || (e.status_fin === 'AGENDADO' && e.pag_data_prevista <= h))) : [];
+  const pagar = [];   // simplificado: o pagamento não passa mais pelo sistema
   const risco = d.pessoas.filter(p => pessoaAtiva(p) && riscoHoje(p) !== 'verde');
   const meus = d.log.filter(l => (l.tipo === 'CONFLITO' || l.tipo === 'REJEITADO') && l.usuario === U().email && l.data_hora.slice(0, 10) >= addDias(h, -3));
-  const fotos = fotoPendentes(), liberar = paraLiberar(), pedidos = pedidosPend(), conferir = paraConferir();
-  return { aprovar, vagas, validar, pagar, risco, meus, fotos, liberar, pedidos, conferir };
+  const fotos = fotoPendentes(), liberar = [], pedidos = pedidosPend(), conferir = paraConferir(), enviar = paraEnviar();
+  return { aprovar, vagas, validar, pagar, risco, meus, fotos, liberar, pedidos, conferir, enviar };
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -984,11 +983,11 @@ function contar() {
 function navItens(c) {
   const u = U();
   const l = [
-    { v: 'inicio', t: 'Início', i: 'inicio', n: c.aprovar.length + c.validar.length + c.pagar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.liberar.length + c.pedidos.length + c.conferir.length },
+    { v: 'inicio', t: 'Início', i: 'inicio', n: c.aprovar.length + c.validar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.pedidos.length + c.conferir.length },
     { v: 'solicitacoes', t: 'Solicitações', i: 'lista', n: c.vagas.length },
-    { v: 'validacao', t: 'Validação', i: 'validar', n: c.validar.length + c.liberar.length + c.conferir.length, so: u.gestor || u.liberaRH },
+    { v: 'validacao', t: 'Validação', i: 'validar', n: c.validar.length + c.conferir.length, so: u.gestor || u.liberaRH },
+    { v: 'enviar', t: 'Mandar ao financeiro', i: 'enviar', n: c.enviar.length, so: u.admin || u.financeiro || u.gestor || u.liberaRH },
     { v: 'banco', t: 'Banco de extras', i: 'pessoas' },
-    { v: 'pagamentos', t: 'Pagamentos', i: 'pagar', n: c.pagar.length, so: u.financeiro },
     { v: 'risco', t: 'Recorrência', i: 'risco', n: c.risco.filter(p => riscoHoje(p) === 'vermelho').length, so: u.admin || u.financeiro || u.gestor },
     { v: 'indicadores', t: 'Indicadores', i: 'grafico', so: u.admin || u.financeiro || u.gestor },
     { v: 'config', t: 'Configurações', i: 'config', so: u.admin }
@@ -1014,10 +1013,10 @@ function renderMoldura(c) {
     '<button type="button" class="avatar" data-act="mais-menu" aria-label="Conta">' + esc(iniciais(u.nome)) + '</button>';
   const b = (v, t, i, n) => '<button type="button" data-act="ir" data-v="' + v + '" class="' + (S.view === v ? 'on' : '') + '">' + ic(i) +
     (n ? '<span class="bdg">' + n + '</span>' : '') + esc(t) + '</button>';
-  $('#bnav').innerHTML = b('inicio', 'Início', 'inicio', c.aprovar.length + c.pagar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.pedidos.length + c.conferir.length) + b('solicitacoes', 'Solicitações', 'lista', c.vagas.length) +
+  $('#bnav').innerHTML = b('inicio', 'Início', 'inicio', c.aprovar.length + c.fotos.filter(e => estadoFoto(e).aberta).length + c.pedidos.length + c.conferir.length) + b('solicitacoes', 'Solicitações', 'lista', c.vagas.length) +
     '<div><button type="button" class="fab" data-act="nova" aria-label="Nova solicitação">' + ic('mais') + '</button></div>' +
-    (u.gestor || u.liberaRH ? b('validacao', 'Validar', 'validar', c.validar.length + c.liberar.length + c.conferir.length) : b('banco', 'Banco', 'pessoas')) +
-    '<button type="button" data-act="mais-menu" class="' + (['banco', 'pagamentos', 'risco', 'config'].indexOf(S.view) >= 0 && u.gestor ? 'on' : '') + '">' + ic('menu') + 'Mais</button>';
+    (u.gestor || u.liberaRH ? b('validacao', 'Validar', 'validar', c.validar.length + c.conferir.length) : b('banco', 'Banco', 'pessoas')) +
+    '<button type="button" data-act="mais-menu" class="' + (['banco', 'enviar', 'risco', 'config', 'indicadores'].indexOf(S.view) >= 0 && u.gestor ? 'on' : '') + '">' + ic('menu') + 'Mais</button>';
 }
 function pintarSync() {
   const n = S.fila.length;
@@ -1037,7 +1036,7 @@ function render() {
   if (!S.d) return;
   const c = contar();
   renderMoldura(c);
-  const v = { inicio: vInicio, solicitacoes: vSolicitacoes, validacao: vValidacao, banco: vBanco, pagamentos: vPagamentos, risco: vRisco, indicadores: vIndicadores, config: vConfig }[S.view] || vInicio;
+  const v = { inicio: vInicio, solicitacoes: vSolicitacoes, validacao: vValidacao, banco: vBanco, enviar: vEnviar, risco: vRisco, indicadores: vIndicadores, config: vConfig }[S.view] || vInicio;
   $('#view').innerHTML = v(c);
   /* Aba ativa sempre à vista (no celular as abas rolam de lado) */
   const tb = $('#view .tabs'), on = tb && tb.querySelector('.on');
@@ -1079,11 +1078,10 @@ function vInicio(c) {
   const faltam = c.vagas.reduce((t, x) => t + x.falta, 0);
   let html = ph('Olá, ' + nome, DIAS[new Date().getDay()] + ', ' + dataBr(h) + ' · ' + esc(papel()));
   const k = [];
-  if (u.aprovador) k.push(kpi('amber', 'relogio', 'Para aprovar', c.aprovar.length, (c.aprovar.length === 1 ? 'solicitação esperando' : 'solicitações esperando') + ' você', 'ir-sol-aprovar'));
+  if (c.aprovar.length) k.push(kpi('amber', 'relogio', 'Para aprovar', c.aprovar.length, (c.aprovar.length === 1 ? 'solicitação esperando' : 'solicitações esperando') + ' você', 'ir-sol-aprovar'));
   k.push(kpi('blue', 'pessoas', 'Vagas a preencher', faltam, 'em ' + plural(c.vagas.length, 'solicitação', 'solicitações'), 'ir-sol-abertas'));
   if (u.gestor) k.push(kpi('purple', 'validar', 'Turnos para validar', c.validar.length, 'já começaram ou acabaram', 'ir-validacao'));
-  if (u.liberaRH) k.push(kpi('green', 'enviar', 'Conferir e pagar', c.liberar.length + c.conferir.length, dinheiro(c.liberar.reduce((t, e) => t + num(e.valor_final || e.valor_combinado), 0)) + ' prontos para pagar', 'ir-liberar'));
-  if (u.financeiro) k.push(kpi('red', 'pagar', 'Para pagar hoje', c.pagar.length, dinheiro(c.pagar.reduce((t, e) => t + num(e.valor_final), 0)), 'ir-pagamentos'));
+  if (u.admin || u.gestor || u.liberaRH) k.push(kpi('green', 'enviar', 'Mandar ao financeiro', c.enviar.length, dinheiro(c.enviar.reduce((t, e) => t + num(e.valor_final), 0)) + ' validados, ainda não enviados', 'ir-enviar'));
   if ((u.admin || u.financeiro || u.gestor) && k.length < 4) k.push(kpi('slate', 'risco', 'Recorrência', c.risco.length, (c.risco.length === 1 ? 'pessoa' : 'pessoas') + ' em amarelo ou vermelho', 'ir-risco'));
   html += '<div class="kpis">' + k.join('') + '</div>';
 
@@ -1101,11 +1099,6 @@ function vInicio(c) {
   if (c.fotos.length) {
     partes.push('<div class="sec"><div class="sec-t">Fotos de entrada e saída<span class="grow"></span>' +
       (c.fotos.length > 6 ? '<button class="btn ghost sm" data-act="ir-fotos">Ver todas (' + c.fotos.length + ')</button>' : '') + '</div><div class="list">' + c.fotos.slice(0, 6).map(itemFoto).join('') + '</div></div>');
-  }
-  if (c.liberar.length) {
-    partes.push('<div class="sec"><div class="sec-t">Extras com foto para liberar ao RH<span class="grow"></span><button class="btn ok sm" data-act="ir-liberar">Liberar e enviar</button></div><div class="list">' +
-      c.liberar.slice(0, 4).map(e => '<div class="item"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + ' ' + pill(alertasFoto(e).length ? ['Com alerta', 'p-amber'] : ['Fotos ok', 'p-green']) + '</div>' +
-        '<div class="m">' + esc(local(solDe(e.sol_id))) + ' · ' + esc(quando(e.data)) + ' · ' + esc(e.numero) + '</div>' + linhaFotos(e) + '</div><div class="r"><b class="num">' + dinheiro(e.valor_final || e.valor_combinado) + '</b></div></div>').join('') + '</div></div>');
   }
   if (c.aprovar.length) {
     /* Série de dias fixos aparece num cartão só, com "Aprovar as N datas" */
@@ -1131,9 +1124,9 @@ function vInicio(c) {
     partes.push('<div class="sec"><div class="sec-t">Vagas ainda sem gente</div><div class="list">' + c.vagas.slice(0, 8).map(x =>
       linhaSol(x.s, '<div class="acts"><span class="btn sm" data-act="escalar" data-id="' + esc(x.s.sol_id) + '">' + ic('mais', 'sm') + (x.falta === 1 ? 'Falta 1 pessoa' : 'Faltam ' + x.falta) + '</span></div>')).join('') + '</div></div>');
   }
-  if (c.pagar.length) {
-    partes.push('<div class="sec"><div class="sec-t">Para pagar hoje<span class="grow"></span><button class="btn ghost sm" data-act="ir" data-v="pagamentos">Abrir pagamentos</button></div><div class="list">' +
-      c.pagar.slice(0, 6).map(e => '<div class="item"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + '</div><div class="m">' + esc(e.numero) + ' · ' + esc(empNome(e.empresa)) + ' · ' + esc(quando(e.data)) + '</div></div><div class="r"><b class="num">' + dinheiro(e.valor_final) + '</b></div></div>').join('') + '</div></div>');
+  if (c.enviar.length && (u.admin || u.gestor || u.liberaRH)) {
+    partes.push('<div class="sec"><div class="sec-t">Validados, falta mandar ao financeiro<span class="grow"></span><button class="btn ok sm" data-act="ir-enviar">' + ic('enviar', 'sm') + 'Mandar</button></div><div class="list">' +
+      c.enviar.slice(0, 4).map(e => '<div class="item"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + '</div><div class="m">' + esc(e.numero) + ' · ' + esc(local(solDe(e.sol_id))) + ' · ' + esc(quando(e.data)) + '</div></div><div class="r"><b class="num">' + dinheiro(e.valor_final) + '</b></div></div>').join('') + '</div></div>');
   }
   if (!partes.length) partes.push('<div class="sec"><div class="empty">Nada esperando você agora. ' + (u.gestor || u.financeiro ? '' : 'Para pedir um extra, use o botão +.') + '</div></div>');
 
@@ -1178,29 +1171,27 @@ function vSolicitacoes() {
 
 /* ---------- Validação ---------- */
 function vValidacao(c) {
-  const tab = S.f.valTab || (U().liberaRH ? 'liberar' : 'pendentes'), h = hojeStr();
+  let tab = S.f.valTab || 'pendentes'; const h = hojeStr();
+  if (tab === 'liberar' || tab === 'resumo') tab = 'pendentes';
   let corpo;
   if (tab === 'fotos') corpo = c.fotos.length ? '<div class="list">' + c.fotos.map(itemFoto).join('') + '</div>' : '<div class="empty">Nenhum extra com foto faltando foto.</div>';
-  else if (tab === 'liberar' && U().liberaRH) corpo = (c.conferir.length ? '<div class="sec"><div class="sec-t">1. Confira quem entrou sem escala (' + c.conferir.length + ')</div><div class="list">' + c.conferir.map(itemConferir).join('') + '</div></div>' +
-      '<div class="sec-t" style="margin-top:14px">2. Libere e mande ao Gustavo</div>' : '') + vLiberar(c);
-  else if (tab === 'resumo') corpo = vResumo();
+  else if (tab === 'conferir') corpo = c.conferir.length ? '<div class="list">' + c.conferir.map(itemConferir).join('') + '</div>' : '<div class="empty">Ninguém entrou sem escala.</div>';
   else if (tab === 'pendentes') corpo = c.validar.length ? '<div class="list">' + c.validar.map(itemValidar).join('') + '</div>' : '<div class="empty">Nenhum turno esperando validação.</div>';
   else {
     const l = S.d.escalas.filter(e => (e.status === 'VALIDADO' || e.status === 'FALTOU') && e.data >= addDias(h, -14) && solDe(e.sol_id) && podeValidar(solDe(e.sol_id)))
       .sort((a, b) => turno(b).ini - turno(a).ini);
     /* "Corrigir valor" direto na lista: é aqui que a pessoa procura depois de validar */
-    const corrige = e => e.status === 'VALIDADO' && ['LIBERADO', 'AGENDADO'].indexOf(e.status_fin) >= 0 && !e.lote_id && !e._pend;
+    const corrige = e => e.status === 'VALIDADO' && !e._pend;
     corpo = l.length ? '<div class="list">' + l.map(e => '<div class="item" role="button" tabindex="0" data-act="sol" data-id="' + esc(e.sol_id) + '"><div class="grow"><div class="t">' + esc(e.pessoa_nome) + ' ' + pill(rotuloEsc(e)) + '</div>' +
       '<div class="m">' + esc(e.numero) + ' · ' + esc(quando(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + ' · validado por ' + esc(e.validador_nome || '—') + '</div>' +
       (corrige(e) ? '<div class="acts"><button type="button" class="btn ghost sm" data-act="corrigir-valor" data-id="' + esc(e.esc_id) + '" data-lista="1">Corrigir valor</button></div>' : '') + '</div>' +
       '<div class="r"><b class="num">' + (e.status === 'VALIDADO' ? dinheiro(e.valor_final) : '—') + '</b></div></div>').join('') + '</div>' : '<div class="empty">Nada validado nos últimos 14 dias.</div>';
   }
-  return ph('Validação', 'Sem validação o financeiro não paga. Valide logo depois do turno.') +
-    '<div class="tabs">' + (U().liberaRH ? '<button class="' + (tab === 'liberar' ? 'on' : '') + '" data-act="f-val" data-v="liberar">Conferir e pagar (' + (c.liberar.length + c.conferir.length) + ')</button>' : '') +
-    '<button class="' + (tab === 'pendentes' ? 'on' : '') + '" data-act="f-val" data-v="pendentes">Para validar (' + c.validar.length + ')</button>' +
+  return ph('Validação', 'Confirme horário e valor logo depois do turno. Depois é só mandar ao financeiro.') +
+    '<div class="tabs"><button class="' + (tab === 'pendentes' ? 'on' : '') + '" data-act="f-val" data-v="pendentes">Para validar (' + c.validar.length + ')</button>' +
+    (c.conferir.length ? '<button class="' + (tab === 'conferir' ? 'on' : '') + '" data-act="f-val" data-v="conferir">Entrou sem escala (' + c.conferir.length + ')</button>' : '') +
     '<button class="' + (tab === 'fotos' ? 'on' : '') + '" data-act="f-val" data-v="fotos">Fotos (' + c.fotos.length + ')</button>' +
 
-    '<button class="' + (tab === 'resumo' ? 'on' : '') + '" data-act="f-val" data-v="resumo">PDF pagamento</button>' +
     '<button class="' + (tab === 'feitos' ? 'on' : '') + '" data-act="f-val" data-v="feitos">Validados recentes</button></div>' + corpo;
 }
 
@@ -1641,10 +1632,10 @@ function abrirSol(id) {
     if (podeE && (e.status === 'CONVIDADO' || e.status === 'CONFIRMADO') && am < turno(e).fim) acoes.push('<button class="btn ghost sm" data-act="esc-acao" data-a="CANCELAR" data-id="' + esc(e.esc_id) + '">Tirar da escala</button>');
     if (ehFoto(e) && podeE) acoes.push.apply(acoes, acoesFoto(e));
     if (ehFoto(e) && (e.foto_ent_em || e.foto_sai_em) && !e._pend) acoes.push('<button class="btn ghost sm" data-act="ver-fotos" data-id="' + esc(e.esc_id) + '">' + ic('camera', 'sm') + 'Ver fotos</button>');
-    if (ehFoto(e) && e.enviado_rh_em && podeLiberar(s) && !e._pend) acoes.push('<button class="btn ghost sm" data-act="gerar-card" data-id="' + esc(e.esc_id) + '">' + ic('enviar', 'sm') + 'Card de novo</button>');
+    if (e.status === 'VALIDADO' && podeEnviar(s) && !e._pend) acoes.push('<button class="btn ghost sm" data-act="gerar-card" data-id="' + esc(e.esc_id) + '">' + ic('enviar', 'sm') + (e.resumo_em ? 'Card de novo' : 'Mandar ao financeiro') + '</button>');
     if (podeV && !ehFoto(e) && (e.status === 'CONVIDADO' || e.status === 'CONFIRMADO') && am >= turno(e).ini) acoes.push('<button class="btn sm" data-act="validar" data-id="' + esc(e.esc_id) + '">Validar turno</button>');
     if (e.assinado_em && !e._pend) acoes.push('<button class="btn ghost sm" data-act="ver-assin" data-id="' + esc(e.esc_id) + '">Ver assinaturas</button>');
-    if ((podeV || U().financeiro) && e.status === 'VALIDADO' && ['LIBERADO', 'AGENDADO'].indexOf(e.status_fin) >= 0 && !e.lote_id && !e._pend) acoes.push('<button class="btn ghost sm" data-act="corrigir-valor" data-id="' + esc(e.esc_id) + '">Corrigir valor</button>');
+    if (podeV && e.status === 'VALIDADO' && !e._pend) acoes.push('<button class="btn ghost sm" data-act="corrigir-valor" data-id="' + esc(e.esc_id) + '">Corrigir valor</button>');
     if (pes && pes.telefone && (e.status === 'CONVIDADO' || e.status === 'CONFIRMADO') && am < turno(e).ini) acoes.push('<a class="btn wa sm" target="_blank" rel="noopener" href="' + linkWhats(pes, s) + '">' + ic('zap', 'sm') + 'WhatsApp</a>');
     return '<div class="item' + (e._pend ? ' pend' : '') + '"><span class="avatar">' + esc(iniciais(e.pessoa_nome)) + '</span><div class="grow"><div class="t">' + esc(e.pessoa_nome) + ' ' + pill(rotuloEsc(e)) +
       (e.risco_nivel && e.risco_nivel !== 'verde' ? '<span class="sem ' + e.risco_nivel + '" title="Recorrência"></span>' : '') + '</div>' +
@@ -1728,6 +1719,7 @@ function abrirNova() {
     '<div class="row2"><div class="field" id="nova-vagas-f"><label>Vagas <span class="req">*</span></label><div class="stepper"><button type="button" data-act="vagas" data-d="-1" aria-label="Menos">−</button><input name="vagas" inputmode="numeric" value="1"><button type="button" data-act="vagas" data-d="1" aria-label="Mais">+</button></div></div>' +
     '<div class="field"><label>Intervalo (min)</label><input name="intervalo_min" inputmode="numeric" value="0"><span class="hint">Pausa sem pagamento dentro do turno</span></div></div>' +
     '<div class="resumo" id="nova-resumo">Preencha para ver o valor previsto.</div>' +
+    '<div class="field" id="nova-valor-geral"><label>Valor combinado por pessoa (R$)</label><input name="valor_sol" inputmode="decimal" placeholder="Vazio = valor da tabela"><span class="hint">Se já combinou o valor, digite aqui. Ele vem pronto na hora de validar.</span></div>' +
     '<div id="nova-assin" hidden>' +
       '<div class="field"><label>Quem chegou <span class="req">*</span></label><select name="pessoa_id"></select><span class="hint" id="nova-pes-hint"></span></div>' +
       '<div id="nova-risco"></div>' +
@@ -1850,13 +1842,12 @@ function atualizarNova(campo) {
   const auto = x.empresa && autoaprova(alvo);
   const n = varios ? datasNova(x).datas.length : 1;
   const sufixo = varios && n > 1 ? ' (' + n + ')' : '';
-  if (assin) {
-    $('#nova-botoes').innerHTML = auto ? '<button class="btn ok" data-act="nova-enviar" data-auto="1">' + ic('camera') + 'Lançar (já aprovado)</button>'
-      : '<button class="btn" data-act="nova-enviar" data-auto="0">' + ic('camera') + 'Lançar e enviar para aprovação</button>';
-    return;
-  }
-  $('#nova-botoes').innerHTML = (auto ? '<button class="btn ghost" data-act="nova-enviar" data-auto="0">Enviar para aprovação' + sufixo + '</button><button class="btn ok" data-act="nova-enviar" data-auto="1">Aprovar e abrir ' + (varios && n > 1 ? 'as vagas' : 'vaga') + sufixo + '</button>'
-    : '<button class="btn" data-act="nova-enviar" data-auto="0">Enviar para aprovação' + sufixo + '</button>');
+  $('#nova-valor-geral').hidden = assin;
+  /* Só troca o botão se mudou: trocar no meio do toque (o "change" do campo
+     de texto dispara quando o dedo vai no botão) fazia o toque se perder. */
+  const bt = assin ? '<button class="btn ok" data-act="nova-enviar" data-auto="1">' + ic('camera') + 'Lançar</button>'
+    : '<button class="btn ok" data-act="nova-enviar" data-auto="1">Abrir ' + (varios && n > 1 ? 'as vagas' : 'vaga') + sufixo + '</button>';
+  if ($('#nova-botoes').innerHTML !== bt) $('#nova-botoes').innerHTML = bt;
 }
 /* Pessoa, risco e valor do registro com assinatura */
 function atualizarAssin(f, campo) {
@@ -1911,15 +1902,16 @@ function enviarNova(auto) {
   const retro = num(cfg().dias_retroativos || 7);
   if (extDia_(datas.datas[0]) < extDia_(hojeStr()) - retro) return toast('A data ' + dataBr(datas.datas[0]) + ' passou de ' + retro + ' dias.', 'err');
   const base = { empresa: x.empresa, unidade: x.unidade, setor: x.setor, funcao_id: x.funcao_id, hora_ini: x.hora_ini, hora_fim: x.hora_fim,
-    motivo: x.motivo, motivo_detalhe: x.motivo_detalhe, obs: obsDobras(x), vagas: vg, intervalo_min: Math.max(0, Math.round(num(x.intervalo_min))), autoaprovar: auto };
+    motivo: x.motivo, motivo_detalhe: x.motivo_detalhe, obs: obsDobras(x), vagas: vg, intervalo_min: Math.max(0, Math.round(num(x.intervalo_min))), autoaprovar: true,
+    valor_combinado: num(x.valor_sol) > 0 ? Math.round(num(x.valor_sol) * 100) / 100 : '' };
   lembrarNova(x);
   fechar();
   if (varios) {
     Fila.add('criarSerie', Object.assign(base, { serie_id: uid('ser'), itens: datas.datas.map(dt => ({ sol_id: uid('sol'), data: dt })) }));
-    if (navigator.onLine) toast(plural(datas.datas.length, 'data') + (auto ? ' abertas. Agora é escalar as pessoas.' : ' enviadas para aprovação.'));
+    if (navigator.onLine) toast(plural(datas.datas.length, 'data') + ' abertas. Agora é escalar as pessoas.');
   } else {
     Fila.add('criarSolicitacao', Object.assign(base, { sol_id: uid('sol'), data: x.data }));
-    if (navigator.onLine) toast(auto ? 'Aprovada. Agora é escalar as pessoas.' : 'Enviada para aprovação.');
+    if (navigator.onLine) toast('Vaga aberta. Agora é escalar as pessoas.');
   }
   S.view = 'solicitacoes'; S.f.solEscopo = 'abertas'; render();
 }
@@ -1945,7 +1937,7 @@ function enviarAssinado(auto) {
     assin_freela: padImagem('pad-freela'), assin_gestor: padImagem('pad-gestor') };
   fechar();
   Fila.add('registrarAssinado', payload);
-  if (navigator.onLine) toast(auto ? 'Registrado. No fim do turno vai sozinho para o financeiro.' : 'Registrado e enviado para aprovação.');
+  if (navigator.onLine) toast('Registrado. No fim do turno o extra fecha sozinho.');
   S.view = 'solicitacoes'; S.f.solEscopo = 'abertas'; render();
 }
 
@@ -2054,13 +2046,9 @@ function abrirValidar(escId) {
     '<div id="val-sim"><div class="row3"><div class="field"><label>Entrada</label><input type="time" id="v-ini" value="' + esc(e.hora_ini) + '"></div>' +
     '<div class="field"><label>Saída</label><input type="time" id="v-fim" value="' + esc(e.hora_fim) + '"></div>' +
     '<div class="field"><label>Intervalo (min)</label><input id="v-int" inputmode="numeric" value="' + esc(s.intervalo_min || 0) + '"></div></div>' +
-    '<div class="field"><label>Valor a pagar (R$)</label><input id="v-valor" inputmode="decimal"><span class="hint" id="v-valor-hint"></span></div>' +
-    '<div class="field" id="v-mot-box" hidden><label>Motivo do valor diferente <span class="req">*</span></label><div class="chips">' +
-      ['Fim de semana', 'Data comemorativa', 'Nível da pessoa', 'Combinado com a pessoa'].map(m => '<button type="button" class="chip" data-act="val-mot" data-v="' + m + '">' + m + '</button>').join('') + '</div></div>' +
-    '<div class="field"><label>Pagamento</label><div class="seg"><button type="button" data-act="val-modo" data-v="IMEDIATO" class="' + (S.modalCtx.modo === 'IMEDIATO' ? 'on' : '') + '">Pagar hoje</button><button type="button" data-act="val-modo" data-v="AGENDADO" class="' + (S.modalCtx.modo === 'AGENDADO' ? 'on' : '') + '">Agendar</button></div></div>' +
-    '<div class="field" id="v-data-box"' + (S.modalCtx.modo === 'AGENDADO' ? '' : ' hidden') + '><label>Data do pagamento</label><input type="date" id="v-data" value="' + addDias(hojeStr(), 1) + '"></div>' +
+    '<div class="field"><label>Valor combinado (R$) <span class="req">*</span></label><input id="v-valor" inputmode="decimal"><span class="hint" id="v-valor-hint"></span></div>' +
     '<div class="resumo" id="val-resumo"></div></div>' +
-    '<div class="field"><label id="v-obs-l">Observação</label><textarea id="v-obs" placeholder="Obrigatória se o valor for diferente da tabela ou se faltou"></textarea></div>';
+    '<div class="field"><label id="v-obs-l">Observação</label><textarea id="v-obs" placeholder="Opcional (ex.: dobrou, fim de semana)"></textarea></div>';
   modal('Validar turno', h, '<button class="btn ghost" data-act="fechar">Cancelar</button><button class="btn" data-act="val-enviar">Confirmar validação</button>');
   calcValidar();
 }
@@ -2075,17 +2063,16 @@ function calcValidar() {
   /* Sugestão: o que essa pessoa recebeu da última vez na mesma função e no
      mesmo tipo de dia (semana ou fim de semana). Sem histórico, a tabela. */
   const ult = ultimoValor(e);
-  const sug = e.valor_combinado ? num(e.valor_combinado) : (ult ? num(ult.valor_final) : base);
+  const sol = solDe(e.sol_id) || {};
+  const comb = num(e.valor_combinado) || num(sol.valor_combinado);
+  const sug = comb || (ult ? num(ult.valor_final) : base);
   const inp = $('#v-valor');
   if (!c.editado) inp.value = sug.toFixed(2).replace('.', ',');
   const fin = Math.max(0, Math.round(num(inp.value) * 100) / 100);
   c.valor = fin; c.horas = hs; c.base = base; c.ult = ult;
   const dif = Math.abs(fin - base) >= 0.01;
-  $('#v-valor-hint').innerHTML = 'Tabela: ' + dinheiro(base) + (e.valor_combinado ? ' · combinado na chegada: ' + dinheiro(e.valor_combinado) : (ult ? ' · última vez (' + esc(diaCurto(ult.data)) + '): ' + dinheiro(ult.valor_final) : ''));
-  $('#v-mot-box').hidden = !dif;
-  $('#v-obs-l').innerHTML = dif ? 'Observação <span class="req">*</span>' : 'Observação';
+  $('#v-valor-hint').innerHTML = 'Digite o valor que você combinou. ' + (comb ? 'Combinado antes: ' + dinheiro(comb) + ' · ' : (ult ? 'Última vez (' + esc(diaCurto(ult.data)) + '): ' + dinheiro(ult.valor_final) + ' · ' : '')) + 'tabela: ' + dinheiro(base);
   $('#val-resumo').innerHTML = '<b>' + hFmt(hs) + '</b> trabalhadas · <b>a pagar ' + dinheiro(fin) + '</b>' +
-    (dif ? ' · ' + (fin > base ? dinheiro(fin - base) + ' acima' : dinheiro(base - fin) + ' abaixo') + ' da tabela' : '') +
     (base > 0 && fin > base * 2 ? ' · <span style="color:var(--red-ink)">mais que o dobro da tabela, confira</span>' : '') +
     (hs > 12 ? ' · <span style="color:var(--red-ink)">mais de 12h, confira</span>' : '');
 }
@@ -2107,19 +2094,11 @@ function enviarValidar() {
   }
   calcValidar();
   if (c.horas <= 0 || c.horas > 16) return toast('Confira os horários.', 'err');
-  let motivo = obs;
-  if (Math.abs(c.valor - c.base) >= 0.01 && motivo.length < 3) {
-    /* Repetiu o valor da última vez: o próprio sistema registra o motivo */
-    if (e.valor_combinado && Math.abs(c.valor - num(e.valor_combinado)) < 0.01) motivo = 'Valor combinado na chegada (assinado)';
-    else if (c.ult && Math.abs(c.valor - num(c.ult.valor_final)) < 0.01) motivo = 'Mesmo valor do turno de ' + dataBr(c.ult.data);
-    else return toast('O valor ficou diferente da tabela: escolha o motivo.', 'err');
-  }
-  const dataPag = $('#v-data').value;
-  if (c.modo === 'AGENDADO' && (!dataPag || dataPag < hojeStr())) return toast('Escolha a data do pagamento.', 'err');
+  if (!(c.valor > 0)) return toast('Digite o valor combinado.', 'err');
   fechar();
   Fila.add('validar', { esc_id: e.esc_id, realizou: true, hora_ini_real: $('#v-ini').value, hora_fim_real: $('#v-fim').value, intervalo_min: Math.round(num($('#v-int').value)),
-    valor_final: c.valor, obs: motivo, pag_modo: c.modo, pag_data: c.modo === 'AGENDADO' ? dataPag : '', visto: e.status, _valor: c.valor });
-  if (navigator.onLine) toast('Turno validado. ' + (c.modo === 'AGENDADO' ? 'Pagamento agendado.' : 'O financeiro já foi avisado.'));
+    valor_final: c.valor, obs, pag_modo: 'IMEDIATO', pag_data: '', visto: e.status, _valor: c.valor });
+  if (navigator.onLine) toast('Turno validado. Agora é só mandar ao financeiro.');
   render();
 }
 
@@ -2143,18 +2122,14 @@ function abrirCorrigir(escId, daLista) {
     '<div class="m">' + esc(s.funcao_nome) + ' · ' + esc(local(s)) + ' · ' + esc(diaCurto(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + '</div></div></div>' +
     '<div class="field"><label>Valor a pagar (R$)</label><input id="c-valor" inputmode="decimal" value="' + num(e.valor_final).toFixed(2).replace('.', ',') + '">' +
     '<span class="hint">Hoje: ' + dinheiro(e.valor_final) + ' · tabela: ' + dinheiro(e.valor_base) + '</span></div>' +
-    '<div class="field"><label>Motivo</label><div class="chips">' +
-      ['Fim de semana', 'Data comemorativa', 'Nível da pessoa', 'Combinado com a pessoa', 'Lançado errado'].map(m => '<button type="button" class="chip" data-act="val-mot" data-v="' + m + '">' + m + '</button>').join('') + '</div></div>' +
     '<div class="field"><label>Observação</label><textarea id="v-obs">' + esc(e.obs_validacao || '') + '</textarea></div>' +
-    '<div class="alerta azul">Dá para corrigir até o financeiro colocar o extra num lote ou pagar. O Gustavo é avisado da correção.</div>';
+    (e.resumo_em ? '<div class="alerta azul">Este extra já foi mandado ao financeiro em ' + esc(dataBr(String(e.resumo_em).slice(0, 10))) + '. Depois de corrigir, mande o card de novo.</div>' : '');
   modal('Corrigir valor', h, '<button class="btn ghost" data-act="fechar">Cancelar</button><button class="btn" data-act="corrigir-enviar">Salvar valor</button>');
-  $$('[data-act=val-mot]').forEach(b => b.classList.toggle('on', ($('#v-obs').value || '').indexOf(b.dataset.v) >= 0));
 }
 async function enviarCorrigir() {
   const c = S.modalCtx, e = S.d.escalas.find(x => x.esc_id === c.id);
   const v = Math.max(0, Math.round(num($('#c-valor').value) * 100) / 100), obs = $('#v-obs').value.trim();
   if (Math.abs(v - num(e.valor_final)) < 0.01) return toast('O valor é o mesmo que já estava.', 'err');
-  if (Math.abs(v - num(e.valor_base)) >= 0.01 && obs.length < 3) return toast('O valor ficou diferente da tabela: escolha o motivo.', 'err');
   try {
     await online('corrigirValor', { esc_id: e.esc_id, valor_final: v, obs }, 'Salvando valor…');
     toast('Valor corrigido para ' + dinheiro(v) + '.');
@@ -2410,7 +2385,7 @@ function estadoFoto(e) {
 function fotoPendentes() {
   return S.d.escalas.filter(e => {
     const s = solDe(e.sol_id);
-    return ehFoto(e) && e.status === 'CONFIRMADO' && s && ['RECUSADA', 'CANCELADA'].indexOf(s.status) < 0 && podeEscalar(s) && turno(e).fim + fotoJan() + 24 * 60 > agoraMin();
+    return ehFoto(e) && e.status === 'CONFIRMADO' && s && ['RECUSADA', 'CANCELADA'].indexOf(s.status) < 0 && (podeEscalar(s) || podeValidar(s));
   }).sort((a, b) => {
     const x = estadoFoto(a), y = estadoFoto(b);
     return (y.aberta - x.aberta) || (x.ini - y.ini);
@@ -2447,6 +2422,11 @@ function acoesFoto(e) {
   const st = estadoFoto(e), a = [];
   if (st && st.aberta) a.push('<button class="btn sm" data-act="foto" data-id="' + esc(e.esc_id) + '" data-tipo="' + st.tipo + '">' + ic('camera', 'sm') + 'Foto de ' + (st.tipo === 'ENT' ? 'entrada' : 'saída') + '</button>');
   if (st && st.tipo === 'SAI' && st.antes) a.push('<button class="btn ghost sm" data-act="foto-antes" data-id="' + esc(e.esc_id) + '">Saiu antes</button>');
+  const s = solDe(e.sol_id);
+  if (st && st.fechou && s && podeValidar(s) && !e._pend) {
+    if (st.tipo === 'SAI') a.push('<button class="btn sm" data-act="foto-fechar" data-id="' + esc(e.esc_id) + '">Fechar sem foto de saída</button>');
+    else a.push('<button class="btn sm" data-act="validar" data-id="' + esc(e.esc_id) + '">Validar na mão</button>');
+  }
   return a;
 }
 function itemFoto(e) {
@@ -2985,6 +2965,213 @@ async function montarPdfResumo(Pdf, escs, dados, fotos, assin) {
 }
 
 /* ════════════════════════════════════════════════════════════════
+   MANDAR AO FINANCEIRO (dez/2026) — o sistema só registra. O gestor
+   marca os extras validados e gera um card (imagem) e um texto prontos
+   para o WhatsApp do Gustavo. O PIX vem do servidor na hora e não fica
+   no aparelho. Ao gerar, o extra fica marcado como enviado.
+   ════════════════════════════════════════════════════════════════ */
+const ENV = { sel: {}, max: 40, porImagem: 8 };
+const podeEnviar = s => !!s && (U().admin || U().financeiro || podeValidar(s) || podeLiberar(s));
+function paraEnviar() {
+  return S.d.escalas.filter(e => e.status === 'VALIDADO' && !e.resumo_em && !e._pend && podeEnviar(solDe(e.sol_id)))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.pessoa_nome.localeCompare(b.pessoa_nome, 'pt-BR'));
+}
+function enviadosRecentes() {
+  const lim = addDias(hojeStr(), -30);
+  return S.d.escalas.filter(e => e.status === 'VALIDADO' && e.resumo_em && String(e.resumo_em).slice(0, 10) >= lim && podeEnviar(solDe(e.sol_id)))
+    .sort((a, b) => String(b.resumo_em).localeCompare(String(a.resumo_em)) || a.pessoa_nome.localeCompare(b.pessoa_nome, 'pt-BR'));
+}
+function listaEnvio() {
+  const f = S.f;
+  let l = f.envAba === 'enviados' ? enviadosRecentes() : paraEnviar();
+  if (f.envEmp) l = l.filter(e => up(e.empresa) === up(f.envEmp));
+  return l;
+}
+function vEnviar(c) {
+  const f = S.f, novos = paraEnviar(), env = enviadosRecentes();
+  const l = listaEnvio();
+  const emps = []; novos.concat(env).forEach(e => { if (emps.indexOf(e.empresa) < 0) emps.push(e.empresa); });
+  Object.keys(ENV.sel).forEach(id => { if (!l.some(e => e.esc_id === id)) delete ENV.sel[id]; });
+  const sel = l.filter(e => ENV.sel[e.esc_id]), tot = sel.reduce((t, e) => t + num(e.valor_final), 0);
+  const aba = (v, t) => '<button class="' + ((f.envAba || 'novos') === v ? 'on' : '') + '" data-act="env-aba" data-v="' + v + '">' + t + '</button>';
+  let h = ph('Mandar ao financeiro', 'Marque os extras e gere o card com foto, dia, horário, valor e PIX. Mande no WhatsApp do Gustavo.') +
+    '<div class="tabs">' + aba('novos', 'Falta mandar (' + novos.length + ')') + aba('enviados', 'Já mandados · 30 dias (' + env.length + ')') + '</div>' +
+    (emps.length > 1 ? '<div class="filtros"><select data-f="envEmp"><option value="">Todas as empresas</option>' + emps.map(x => '<option value="' + esc(x) + '"' + (up(f.envEmp) === up(x) ? ' selected' : '') + '>' + esc(empNome(x)) + '</option>').join('') + '</select></div>' : '');
+  if (!l.length) return h + '<div class="empty">' + (f.envAba === 'enviados' ? 'Nada mandado nos últimos 30 dias.' : 'Tudo o que foi validado já foi mandado ao financeiro.') + '</div>';
+  h += '<div class="list">' + l.map(e => {
+    const s = solDe(e.sol_id) || {}, on = !!ENV.sel[e.esc_id], al = String(e.foto_alertas || '').split(' | ').filter(Boolean);
+    return '<div class="item lib' + (al.length ? ' lib-al' : '') + '"><input type="checkbox" class="lib-ck" data-act="env-sel" data-id="' + esc(e.esc_id) + '"' + (on ? ' checked' : '') + ' aria-label="Selecionar ' + esc(e.pessoa_nome) + '">' +
+      '<div class="grow"><div class="t">' + esc(e.pessoa_nome) + ' ' + (ehFoto(e) ? pill(['Com foto', 'p-blue']) : '') + (al.length ? pill(['Com alerta', 'p-amber']) : '') + '</div>' +
+      '<div class="m">' + esc(s.funcao_nome || '') + ' · ' + esc(local(s)) + ' · ' + esc(e.setor) + '</div>' +
+      '<div class="m">' + esc(diaCurto(e.data)) + ' · ' + esc(e.hora_ini_real || e.hora_ini) + '–' + esc(e.hora_fim_real || e.hora_fim) + ' · ' + esc(e.numero) + ' · validado por ' + esc(e.validador_nome || '—') + '</div>' +
+      (al.length ? '<div class="m f-alerta">' + ic('alerta', 'sm') + esc(al.join(' · ')) + '</div>' : '') +
+      (e.resumo_em ? '<div class="m res-ja">' + ic('check', 'sm') + 'Mandado em ' + esc(dataBr(String(e.resumo_em).slice(0, 10))) + ' às ' + esc(String(e.resumo_em).slice(11, 16)) + ' (' + esc(e.resumo_por_nome || '') + ')</div>' : '') +
+      '</div><div class="r"><b class="num">' + dinheiro(e.valor_final) + '</b></div></div>';
+  }).join('') + '</div>';
+  h += '<div class="lib-barra"><span>' + plural(sel.length, 'selecionado') + ' · <b>' + dinheiro(tot) + '</b></span>' +
+    '<button class="btn sm ghost" data-act="env-todos">' + (sel.length === l.length ? 'Desmarcar todos' : 'Marcar todos') + '</button>' +
+    '<button class="btn ok" data-act="env-gerar"' + (sel.length ? '' : ' disabled') + '>' + ic('enviar') + 'Gerar card (' + sel.length + ')</button></div>';
+  return h;
+}
+function enviarTodos() {
+  const l = listaEnvio(), todos = l.length && l.every(e => ENV.sel[e.esc_id]);
+  l.forEach(e => { ENV.sel[e.esc_id] = !todos; });
+  render();
+}
+async function gerarEnvio(ids) {
+  ids = (ids || Object.keys(ENV.sel).filter(id => ENV.sel[id])).filter(id => S.d.escalas.some(e => e.esc_id === id && e.status === 'VALIDADO'));
+  if (!ids.length) return toast('Este extra ainda não foi validado.', 'err');
+  if (ids.length > ENV.max) return toast('No máximo ' + ENV.max + ' extras de uma vez. Divida em duas partes.', 'err');
+  if (!navigator.onLine) return toast('Para gerar o card precisa de internet (o PIX e as fotos vêm do servidor).', 'err');
+  gravando(true, 'Buscando PIX e fotos…');
+  let escs, dados, imgs;
+  try {
+    dados = await apiGet('resumo', { esc_ids: ids.join(',') });
+    escs = ids.map(id => S.d.escalas.find(e => e.esc_id === id)).filter(e => e && dados[e.esc_id])
+      .sort((a, b) => a.data.localeCompare(b.data) || a.pessoa_nome.localeCompare(b.pessoa_nome, 'pt-BR'));
+    if (!escs.length) throw new Error('O servidor não liberou nenhum desses extras para você.');
+    const fotos = await buscarFotos(escs.filter(e => ehFoto(e) && (e.foto_ent_em || e.foto_sai_em)).map(e => e.esc_id));
+    gravando(true, 'Montando o card…');
+    imgs = [];
+    for (let i = 0; i < escs.length; i += ENV.porImagem) {
+      imgs.push(await desenharEnvio(escs.slice(i, i + ENV.porImagem), dados, fotos, i / ENV.porImagem + 1, Math.ceil(escs.length / ENV.porImagem), escs));
+    }
+  } catch (x) { gravando(false); return toast(x.message, 'err'); }
+  gravando(false);
+  const novos = escs.filter(e => !e.resumo_em).map(e => e.esc_id);
+  let marcou = true;
+  if (novos.length) {
+    try { await online('marcarResumo', { esc_ids: novos }, 'Marcando como mandado…'); } catch (x) { marcou = false; }
+  }
+  escs.forEach(e => { delete ENV.sel[e.esc_id]; });
+  S.envio = { escs, imgs, texto: textoEnvio(escs, dados) };
+  if (novos.length && marcou) await carregar();
+  abrirEnvioPronto(marcou);
+}
+function abrirEnvioPronto(marcou) {
+  const p = S.envio, tot = p.escs.reduce((t, e) => t + num(e.valor_final), 0);
+  const semPix = p.escs.filter(e => !p.texto.pix[e.esc_id]).length;
+  modal('Card pronto', '<div class="resumo"><b>' + plural(p.escs.length, 'extra') + '</b> · total <b>' + dinheiro(tot) + '</b>' +
+    (semPix ? '<div class="txt-red" style="margin-top:6px">' + plural(semPix, 'extra está', 'extras estão') + ' sem PIX cadastrado. Complete no Banco de extras.</div>' : '') +
+    (marcou ? '' : '<div class="txt-red" style="margin-top:6px">Não consegui marcar como mandado. O card está pronto mesmo assim.</div>') + '</div>' +
+    '<div class="cards-prev">' + p.imgs.map(c => '<img alt="Card dos extras" src="' + c.url + '">').join('') + '</div>' +
+    '<div class="field"><label>Texto para colar no WhatsApp</label><textarea id="env-txt" readonly rows="8">' + esc(p.texto.txt) + '</textarea></div>' +
+    '<div class="tiny mute">O card tem PIX: mande só para o financeiro.</div>',
+    '<button class="btn ghost" data-act="env-copiar">' + ic('copiar') + 'Copiar texto</button>' +
+    '<button class="btn ghost" data-act="env-baixar">' + ic('baixar') + 'Baixar imagem</button>' +
+    '<button class="btn ok" data-act="env-compart">' + ic('enviar') + 'Enviar no WhatsApp</button>');
+}
+function textoEnvio(escs, dados) {
+  const pix = {};
+  const linhas = escs.map((e, i) => {
+    const s = solDe(e.sol_id) || {}, d = dados[e.esc_id] || {};
+    const p = d.pix_chave ? 'PIX (' + (PIX[d.pix_tipo] || d.pix_tipo || 'chave') + '): ' + d.pix_chave : 'PIX: não cadastrado';
+    if (d.pix_chave) pix[e.esc_id] = 1;
+    const mins = Math.round(num(e.horas) * 60);
+    return '*' + (i + 1) + '. ' + e.pessoa_nome + '* · ' + dinheiro(e.valor_final) + '\n' +
+      (s.funcao_nome || '') + ' · ' + local(s) + ' · ' + e.setor + '\n' +
+      diaCurto(e.data) + ' · ' + (e.hora_ini_real || e.hora_ini) + '–' + (e.hora_fim_real || e.hora_fim) + (mins ? ' (' + Math.floor(mins / 60) + 'h' + (mins % 60 ? pad(mins % 60) : '') + ')' : '') + '\n' +
+      p + '\n' + e.numero + (e.obs_validacao ? ' · ' + e.obs_validacao : '');
+  });
+  const tot = escs.reduce((t, e) => t + num(e.valor_final), 0);
+  return { pix, txt: '*Extras para pagamento* · ' + dataBr(hojeStr()) + '\nMandado por ' + U().nome + '\n\n' + linhas.join('\n\n') +
+    '\n\n*Total: ' + dinheiro(tot) + '* (' + plural(escs.length, 'extra') + ')' };
+}
+async function desenharEnvio(escs, dados, fotos, parte, partes, todos) {
+  const W = 720, TOPO = 112, ROD = 96, k = 2;
+  const alt = e => (String(e.foto_alertas || '').trim() || e.obs_validacao) ? 160 : 138;
+  const H = TOPO + escs.reduce((t, e) => t + alt(e), 0) + ROD;
+  const cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+  const g = cv.getContext('2d'); g.scale(k, k);
+  const fonte = (p, t) => { g.font = p + ' ' + t + 'px Inter, system-ui, sans-serif'; };
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const corta = (t, max) => { t = String(t || ''); let x = t; while (g.measureText(x).width > max && x.length > 3) x = x.slice(0, -2); return x === t ? t : x + '…'; };
+  g.fillStyle = '#E9E5DF'; g.fillRect(0, 0, W, H);
+  rr(8, 8, W - 16, H - 16, 22); g.fillStyle = '#FFFFFF'; g.fill();
+  g.save(); rr(8, 8, W - 16, H - 16, 22); g.clip(); g.fillStyle = '#C8161F'; g.fillRect(8, 8, W - 16, 10); g.restore();
+  g.textBaseline = 'alphabetic';
+  fonte('800', 28); g.fillStyle = '#C8161F'; g.fillText('Q', 32, 62); const wq = g.measureText('Q').width;
+  g.fillStyle = '#18181B'; g.fillText('Food', 32 + wq, 62); const wf = g.measureText('Food').width;
+  fonte('600', 16); g.fillStyle = '#57534E'; g.fillText('Extras para pagamento', 42 + wq + wf, 62);
+  fonte('700', 15); g.fillStyle = '#18181B'; g.textAlign = 'right'; g.fillText(dataBr(hojeStr()) + (partes > 1 ? '  ·  ' + parte + '/' + partes : ''), W - 32, 52);
+  fonte('500', 13); g.fillStyle = '#57534E'; g.fillText('Mandado por ' + U().nome, W - 32, 72); g.textAlign = 'left';
+  g.fillStyle = '#E7E5E4'; g.fillRect(32, TOPO - 18, W - 64, 1);
+  let y = TOPO;
+  for (const e of escs) {
+    const s = solDe(e.sol_id) || {}, d = dados[e.esc_id] || {}, f = fotos[e.esc_id] || {}, h = alt(e);
+    const cx = 78, cy = y + 52, r = 40;
+    const img = await carregarImg(f.ent || f.sai);
+    g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+    if (img) { const sc = Math.max(2 * r / img.width, 2 * r / img.height); g.drawImage(img, cx - img.width * sc / 2, cy - img.height * sc / 2, img.width * sc, img.height * sc); }
+    else { g.fillStyle = '#F1EFEC'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r); fonte('800', 26); g.fillStyle = '#A8A29E'; g.textAlign = 'center'; g.fillText(iniciais(e.pessoa_nome), cx, cy + 9); g.textAlign = 'left'; }
+    g.restore();
+    const x = 138, larg = W - x - 200;
+    fonte('800', 21); g.fillStyle = '#18181B'; g.fillText(corta(e.pessoa_nome, larg + 40), x, y + 26);
+    fonte('500', 14); g.fillStyle = '#57534E'; g.fillText(corta((s.funcao_nome || '') + ' · ' + local(s) + ' · ' + e.setor, larg + 40), x, y + 48);
+    const mins = Math.round(num(e.horas) * 60);
+    fonte('700', 15); g.fillStyle = '#18181B';
+    g.fillText(diaCurto(e.data) + '  ·  ' + (e.hora_ini_real || e.hora_ini) + ' → ' + (e.hora_fim_real || e.hora_fim) + (mins ? '  ·  ' + Math.floor(mins / 60) + 'h' + (mins % 60 ? pad(mins % 60) : '') : ''), x, y + 72);
+    fonte('600', 14);
+    if (d.pix_chave) { g.fillStyle = '#166534'; g.fillText(corta('PIX ' + (PIX[d.pix_tipo] || d.pix_tipo || '') + ': ' + d.pix_chave, larg + 120), x, y + 96); }
+    else { g.fillStyle = '#B91C1C'; g.fillText('PIX não cadastrado', x, y + 96); }
+    const nota = String(e.foto_alertas || '').split(' | ').filter(Boolean).join(' · ') || e.obs_validacao;
+    if (nota) { fonte('500', 13); g.fillStyle = e.foto_alertas ? '#92400E' : '#57534E'; g.fillText(corta((e.foto_alertas ? '⚠ ' : 'Obs.: ') + nota, W - x - 40), x, y + 120); }
+    fonte('800', 26); g.fillStyle = '#18181B'; g.textAlign = 'right'; g.fillText(dinheiro(e.valor_final), W - 32, y + 30);
+    fonte('500', 12); g.fillStyle = '#78716C'; g.fillText(e.numero, W - 32, y + 50); g.textAlign = 'left';
+    y += h;
+    g.setLineDash([5, 5]); g.strokeStyle = '#D6D3D1'; g.beginPath(); g.moveTo(32, y - 12); g.lineTo(W - 32, y - 12); g.stroke(); g.setLineDash([]);
+  }
+  const totAqui = escs.reduce((t, e) => t + num(e.valor_final), 0), totGeral = todos.reduce((t, e) => t + num(e.valor_final), 0);
+  fonte('600', 15); g.fillStyle = '#57534E'; g.fillText(partes > 1 ? 'Nesta imagem: ' + plural(escs.length, 'extra') + ' · ' + dinheiro(totAqui) : plural(escs.length, 'extra'), 32, y + 30);
+  fonte('500', 12); g.fillStyle = '#A8A29E'; g.fillText('Gerado no Extras · ' + dataBr(hojeStr()) + ' ' + agoraStr().slice(11, 16), 32, y + 54);
+  fonte('600', 14); g.fillStyle = '#57534E'; g.textAlign = 'right'; g.fillText(partes > 1 ? 'Total geral' : 'Total', W - 32, y + 22);
+  fonte('800', 30); g.fillStyle = '#C8161F'; g.fillText(dinheiro(totGeral), W - 32, y + 56); g.textAlign = 'left';
+  const blob = await new Promise(rs => cv.toBlob(rs, 'image/png'));
+  const nome = 'extras-' + hojeStr() + (partes > 1 ? '-' + parte : '') + '.png';
+  return { file: new File([blob], nome, { type: 'image/png' }), url: URL.createObjectURL(blob) };
+}
+async function compartilharEnvio() {
+  const p = S.envio; if (!p) return;
+  const files = p.imgs.map(x => x.file);
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, text: p.texto.txt }); return; }
+  } catch (x) { if (x && x.name === 'AbortError') return; }
+  /* Computador: baixa a imagem, copia o texto e abre o WhatsApp */
+  baixarEnvio();
+  await copiarEnvio(true);
+  const rh = cfg().rh_whatsapp || '';
+  window.open('https://wa.me/' + rh + '?text=' + encodeURIComponent(p.texto.txt), '_blank', 'noopener');
+}
+function baixarEnvio() {
+  const p = S.envio; if (!p) return;
+  p.imgs.forEach(x => { const a = document.createElement('a'); a.href = x.url; a.download = x.file.name; document.body.appendChild(a); a.click(); a.remove(); });
+}
+async function copiarEnvio(quieto) {
+  const p = S.envio; if (!p) return;
+  try { await navigator.clipboard.writeText(p.texto.txt); if (!quieto) toast('Texto copiado. É só colar no WhatsApp.'); }
+  catch (x) { const t = $('#env-txt'); if (t) { t.removeAttribute('readonly'); t.select(); document.execCommand('copy'); t.setAttribute('readonly', ''); if (!quieto) toast('Texto copiado.'); } }
+}
+/* Extra com foto que ficou sem a foto de saída: quem valida fecha com justificativa */
+function abrirFecharFoto(escId) {
+  const e = S.d.escalas.find(x => x.esc_id === escId); if (!e) return;
+  S.modalCtx = { tipo: 'foto-fechar', id: escId };
+  modal('Fechar sem foto de saída', '<div class="item" style="margin-bottom:12px"><span class="avatar">' + esc(iniciais(e.pessoa_nome)) + '</span><div class="grow"><div class="t">' + esc(e.pessoa_nome) + '</div>' +
+    '<div class="m">' + esc(diaCurto(e.data)) + ' · entrada ' + esc(String(e.foto_ent_em || '').slice(11, 16)) + ' · saída prevista ' + esc(e.hora_fim) + ' · ' + dinheiro(e.valor_combinado || e.valor_final) + '</div></div></div>' +
+    '<div class="field"><label>O que aconteceu? <span class="req">*</span></label><textarea id="ff-txt" placeholder="Ex.: esqueceu de registrar a saída, saiu no horário"></textarea></div>' +
+    '<div class="tiny mute">Fecha com o horário de saída previsto e o valor combinado. Depois aparece em Mandar ao financeiro.</div>',
+    '<button class="btn ghost" data-act="fechar">Voltar</button><button class="btn" data-act="foto-fechar-ok">Fechar extra</button>');
+}
+async function fecharFotoOk() {
+  const c = S.modalCtx, txt = ($('#ff-txt').value || '').trim();
+  if (txt.length < 5) return toast('Escreva o que aconteceu.', 'err');
+  try {
+    await online('liberarRH', { esc_ids: [c.id], justif: { [c.id]: txt } }, 'Fechando…');
+    fechar(); toast('Extra fechado. Já aparece em Mandar ao financeiro.');
+    await carregar();
+  } catch (x) { /* toast já mostrado */ }
+}
+
+/* ════════════════════════════════════════════════════════════════
    QR DE PRESENÇA (Mercearia Liberdade e Gogui) — o gestor autoriza,
    a própria pessoa registra entrada e saída no QR da parede. Aqui:
    pedidos de quem chegou sem escala, e os QR para imprimir.
@@ -3203,7 +3390,7 @@ document.addEventListener('click', ev => {
   if (!el || !S.d) return;
   const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'A' && el.getAttribute('href') === '#') ev.preventDefault();
-  if (a === 'sel' || a === 'selpag' || a === 'esc-todos' || a === 'lib-sel' || a === 'res-sel') return;   // tratados no change
+  if (a === 'sel' || a === 'selpag' || a === 'esc-todos' || a === 'lib-sel' || a === 'res-sel' || a === 'env-sel') return;   // tratados no change
   switch (a) {
     case 'fechar': fechar(); break;
     case 'ir': fechar(); S.view = el.dataset.v; S.sel = {}; render(); window.scrollTo(0, 0); break;
@@ -3212,7 +3399,16 @@ document.addEventListener('click', ev => {
     case 'ir-validacao': S.view = 'validacao'; S.f.valTab = 'pendentes'; render(); break;
     case 'ir-pagamentos': S.view = 'pagamentos'; S.f.pagTab = 'apagar'; render(); break;
     case 'ir-risco': S.view = 'risco'; render(); break;
-    case 'ir-liberar': S.view = 'validacao'; S.f.valTab = 'liberar'; render(); window.scrollTo(0, 0); break;
+    case 'ir-liberar': S.view = 'validacao'; S.f.valTab = 'conferir'; render(); window.scrollTo(0, 0); break;
+    case 'ir-enviar': S.view = 'enviar'; S.f.envAba = 'novos'; render(); window.scrollTo(0, 0); break;
+    case 'env-aba': S.f.envAba = el.dataset.v; render(); break;
+    case 'env-todos': enviarTodos(); break;
+    case 'env-gerar': gerarEnvio(); break;
+    case 'env-compart': compartilharEnvio(); break;
+    case 'env-baixar': baixarEnvio(); break;
+    case 'env-copiar': copiarEnvio(); break;
+    case 'foto-fechar': abrirFecharFoto(id); break;
+    case 'foto-fechar-ok': fecharFotoOk(); break;
     case 'ir-fotos': S.view = 'validacao'; S.f.valTab = 'fotos'; render(); window.scrollTo(0, 0); break;
     case 'foto': abrirCamera(id, el.dataset.tipo, false); break;
     case 'foto-antes': abrirCamera(id, 'SAI', true); break;
@@ -3238,7 +3434,7 @@ document.addEventListener('click', ev => {
     case 'res-gerar': gerarResumo(); break;
     case 'res-enviar': enviarResumo(); break;
     case 'res-pdf-cards': { const ids = (S.cards && S.cards.escs || []).map(e => e.esc_id); fechar(); gerarResumo(ids); break; }
-    case 'gerar-card': fechar(); prepararCards([id], cfg().rh_whatsapp); break;
+    case 'gerar-card': fechar(); gerarEnvio([id]); break;
     case 'recarregar': Fila.enviar(); carregar(); break;
     case 'sair': sair(); break;
     case 'mais-menu': abrirMais(); break;
@@ -3311,6 +3507,7 @@ document.addEventListener('change', ev => {
   if (el.dataset.act === 'selpag') { S.sel['p:' + el.dataset.id] = el.checked; return; }
   if (el.dataset.act === 'lib-sel') { LIB.sel[el.dataset.id] = el.checked; render(); return; }
   if (el.dataset.act === 'res-sel') { RES.sel[el.dataset.id] = el.checked; render(); return; }
+  if (el.dataset.act === 'env-sel') { ENV.sel[el.dataset.id] = el.checked; render(); return; }
   if (el.dataset.act === 'esc-todos') { S.modalCtx.todos = el.checked; abrirEscalar(S.modalCtx.id); return; }
   if (el.dataset.f) { S.f[el.dataset.f] = el.value; render(); return; }
   if (el.closest('#f-nova')) atualizarNova(el.name);
